@@ -102,6 +102,11 @@ $(BUILDDIR)/test_cpu_vlan_8372: CFLAGS += -DMACHINE_MAX_PORT=7 -DMACHINE_MIN_POR
 $(BUILDDIR)/test_cpu_vlan_full $(BUILDDIR)/test_cpu_vlan_restricted $(BUILDDIR)/test_cpu_vlan_8372: test_cpu_vlan.c $(TABLE_ENV) | $(BUILDDIR)
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
 
+# poe_rtl8238.c is compiled UNMODIFIED from the firmware tree.
+TESTS += $(BUILDDIR)/test_poe_rtl8238_upper
+$(BUILDDIR)/test_poe_rtl8238_upper: test_poe_rtl8238_upper.c support.c hw_mock.c $(SRCROOT)/cmd_editor.c $(SRCROOT)/poe_rtl8238.c $(SRCROOT)/machine.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) -DMACHINE_CHIPSET=RTL8373 -DPOE_CHIP_RTL8238= $^ -o $@ $(LDFLAGS)
+
 run: $(TESTS)
 	@fail=0; for t in $(TESTS); do \
 		echo "=== $$t ==="; \
