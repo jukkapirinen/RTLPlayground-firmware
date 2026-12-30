@@ -1919,6 +1919,19 @@ void cmd_parser(void) __banked
 				poe_status_print();
 			} else if (cmd_words_len >= 2 && cmd_compare(1, "load")) {
 				poe_load();
+#ifdef POE_CHIP_RTL8238
+			} else if (cmd_words_len >= 2 && cmd_compare(1, "stash")) {
+				if (cmd_words_len == 2)
+					poe_stash(POE_STASH_AUTO);
+				else if (cmd_compare(2, "rtl8238b"))
+					poe_stash(POE_STASH_8238B);
+				else if (cmd_compare(2, "rtl8238c"))
+					poe_stash(POE_STASH_8238C);
+				else if (cmd_compare(2, "clear"))
+					poe_stash(POE_STASH_CLEAR);
+				else
+					cmd_error("poe stash [rtl8238b|rtl8238c|clear]\n");
+#endif
 			} else if (cmd_words_len >= 2 && cmd_compare(1, "info")) {
 				poe_info_print();
 			} else if (cmd_words_len >= 3 && cmd_compare(1, "poll")) {
@@ -1953,6 +1966,9 @@ void cmd_parser(void) __banked
 				poe_global_set(cmd_compare(2, "on") ? 1 : 0);
 			} else {
 				print_string("usage: poe status | info | load"
+#ifdef POE_CHIP_RTL8238
+					     " | stash [rtl8238b|rtl8238c|clear]"
+#endif
 					     " | poll <on|off> | budget <1-999>"
 					     " | port <1-8> <on|off|reset>"
 					     " | watchdog <1-8> <min|off> | global <on|off>\n");

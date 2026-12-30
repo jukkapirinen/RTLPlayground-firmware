@@ -381,7 +381,7 @@ $(OUTPUT): $(BUILDDIR)/rtlplayground.img $(CONFIG) $(CONFIG_STAMP) $(if $(POE_MA
 		if [ -f "$(PSE_IMAGE)" ]; then \
 			tools/$(BUILDDIR)/fileadder -a $(PSE_IMAGE_LOCATION) -s $(IMAGESIZE) -l $(DEFAULT_CONFIG_LOCATION) -d "$(PSE_IMAGE)" "$@"; \
 		else \
-			echo "WARNING: $(PSE_IMAGE) missing - PoE firmware NOT embedded, PoE will stay off"; \
+			echo "NOTE: $(PSE_IMAGE) not embedded (on >= 2 MB flash, 'poe stash' can use upper slot 0x1F0000)"; \
 		fi; \
 	fi
 	tools/$(BUILDDIR)/crc_calculator -u "$@"

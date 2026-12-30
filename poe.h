@@ -23,6 +23,19 @@ void poe_bringup(void) __banked;
 /* `poe load`: force a PSE reset and fresh upload (power-cycles all PDs). */
 void poe_load(void) __banked;
 
+#ifdef POE_CHIP_RTL8238
+/* `poe stash [rtl8238b|rtl8238c|clear]`: copy a validated PSE firmware image
+ * into the preserved upper-flash slot (0x1f0000 on >= 2 MB flash) so future
+ * blob-free firmware images keep PoE working across OTA updates. */
+enum {
+	POE_STASH_AUTO   = 0,
+	POE_STASH_8238B  = 1,
+	POE_STASH_8238C  = 2,
+	POE_STASH_CLEAR  = 3,
+};
+void poe_stash(uint8_t mode) __banked;
+#endif
+
 /* Enable/disable PoE on a single port. port_num is 0-based. */
 void poe_port_set(uint8_t port_num, uint8_t port_on) __banked;
 

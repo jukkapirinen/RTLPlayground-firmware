@@ -47,11 +47,18 @@
 
 extern __xdata uint8_t sfr_data[4];
 extern __xdata struct flash_region_t flash_region;
+extern __xdata uint32_t flash_size;
 extern __code const struct machine machine;
 
-#define PSE_IMG_ADDR	0x60000UL	// must match PSE_IMAGE_LOCATION in the Makefile
-#define PSE_IMG_MAX	0x8000		// sanity bound on the header-declared length
-#define PSE_CHUNK	12		// image bytes read from flash per chunk
+#define PSE_IMG_ADDR		0x60000UL	// embedded slot (matches Makefile PSE_IMAGE_LOCATION)
+#define PSE_IMG_UPPER_ADDR	0x1f0000UL	// preserved slot on >= 2 MB flash (above OTA, below 0x1f9000 OEM/MAC)
+#define PSE_IMG_UPPER_MIN_FLASH	0x200000UL	// 2 MB minimum flash size for upper slot
+#define PSE_SCAN_START		0x80000UL	// stock flash scan start (below 0x1f0000)
+#define PSE_SCAN_END		0x1f0000UL
+#define PSE_IMG_MAX		0x8000		// 32 KiB slot bound (0x1f0000..0x1f7fff)
+#define PSE_CHUNK		12		// image bytes read from flash per chunk
+#define PSE_CHIP_ID_8238B	0x000f
+#define PSE_CHIP_ID_8238C	0x000b
 
 #define BB_SCL_BIT	14		// GPIO46 % 32, in the GPIO 32-63 registers
 #define BB_SDA_BIT	15		// GPIO47 % 32
@@ -103,8 +110,25 @@ static __xdata uint8_t  poe_rdslave;	// slave targeted by bb_read_reg()/bb_write
 static __xdata uint8_t  poe_bbcmd;	// 0xec or 0x18 for bb_cmd4()
 static __xdata uint8_t  poe_ack_cmd;	// ACK of the command byte in the last bb_cmd4()
 static __xdata uint8_t  poe_fbuf[16];	// image bytes read from flash
+static __xdata uint8_t  poe_sbuf[64];	// scratch buffer for checksum / scan / stash copy
+static __xdata uint32_t poe_img_addr;	// flash address of active PSE image (0x60000 or 0x1f0000)
+static __xdata uint16_t poe_chip_id;	// chip ID from validated container header
 static __xdata uint16_t poe_ilen;
 static __xdata uint16_t poe_off;
+static __xdata uint32_t poe_chk_addr;	// scratch address for pse_validate_at / scan / stash
+static __xdata uint32_t poe_chk_limit;	// upper flash address bound for validation
+static __xdata uint32_t poe_len32;
+static __xdata uint32_t poe_sum32;
+static __xdata uint32_t poe_word32;
+static __xdata uint32_t poe_src_addr;
+static __xdata uint16_t poe_src_len;
+static __xdata uint16_t poe_src_id;
+static __xdata uint16_t poe_want_id;
+static __xdata uint8_t  poe_scan_cnt;
+static __xdata uint8_t  poe_scan_i;
+static __xdata uint8_t  poe_scan_n;
+static __xdata uint8_t  poe_s_i;
+static __xdata uint8_t  poe_s_n;
 static __xdata uint8_t  poe_n;
 static __xdata uint8_t  poe_j;
 static __xdata uint8_t  poe_i;
@@ -399,7 +423,7 @@ static void pse_send(void)
 	poe_ack_f4 = bbs.ack;
 	for (poe_off = 0; poe_off < poe_ilen; poe_off += PSE_PAUSE_EVERY) {
 		poe_n = (poe_ilen - poe_off > PSE_PAUSE_EVERY) ? PSE_PAUSE_EVERY : (uint8_t)(poe_ilen - poe_off);
-		flash_region.addr = PSE_IMG_ADDR + poe_off;
+		flash_region.addr = poe_img_addr + poe_off;
 		flash_region.len = poe_n;
 		flash_read_bulk(poe_fbuf);
 		for (poe_j = 0; poe_j < poe_n; poe_j++) {
@@ -445,28 +469,287 @@ static uint8_t pse_accepted(void)
 	return (poe_resp[0] & 0x20) ? 1 : 0;
 }
 
-static void poe_upload(void)
+static void print_addr24(uint32_t a)
 {
-	// Validate the embedded image and take its length from the header.
-	flash_region.addr = PSE_IMG_ADDR;
+	print_string("0x");
+	print_byte((uint8_t)(a >> 16));
+	print_byte((uint8_t)(a >> 8));
+	print_byte((uint8_t)a);
+}
+
+static void print_chip_id(uint16_t id)
+{
+	if (id == PSE_CHIP_ID_8238B) {
+		print_string("RTL8238B");
+	} else if (id == PSE_CHIP_ID_8238C) {
+		print_string("RTL8238C");
+	} else {
+		print_string("0x");
+		print_byte((uint8_t)(id >> 8));
+		print_byte((uint8_t)id);
+	}
+}
+
+/* Ensure flash_size is populated (poe_hold runs before check_and_flash_update_image). */
+static uint8_t pse_has_upper(void)
+{
+	if (!flash_size)
+		flash_read_jedecid();
+	return (flash_size >= PSE_IMG_UPPER_MIN_FLASH) ? 1 : 0;
+}
+
+/*
+ * Validate a Realtek PSE container starting at poe_chk_addr (not exceeding
+ * poe_chk_limit), optionally matching poe_want_id (0 = any). Verifies signature
+ * 00 00 39 82, zero padding, 4-byte-aligned length <= PSE_IMG_MAX, and full
+ * 32-bit little-endian zero-sum checksum. Sets poe_ilen and poe_chip_id on OK.
+ */
+static uint8_t pse_validate_at(void)
+{
+	if (poe_chk_addr + 20UL > poe_chk_limit)
+		return 0;
+	flash_region.addr = poe_chk_addr;
 	flash_region.len = 16;
 	flash_read_bulk(poe_fbuf);
-	poe_ilen = 16 + 4;
-	poe_ilen += poe_fbuf[6]  | ((uint16_t)poe_fbuf[7]  << 8);
-	poe_ilen += poe_fbuf[8]  | ((uint16_t)poe_fbuf[9]  << 8);
-	poe_ilen += poe_fbuf[10] | ((uint16_t)poe_fbuf[11] << 8);
-	poe_ilen += poe_fbuf[12] | ((uint16_t)poe_fbuf[13] << 8);
-	poe_img_ok = (poe_fbuf[2] == 0x39 && poe_fbuf[3] == 0x82
-		      && poe_ilen > 16 + 4 && poe_ilen <= PSE_IMG_MAX);
+	if (poe_fbuf[0] != 0x00 || poe_fbuf[1] != 0x00 ||
+	    poe_fbuf[2] != 0x39 || poe_fbuf[3] != 0x82 ||
+	    poe_fbuf[14] != 0x00 || poe_fbuf[15] != 0x00)
+		return 0;
 
-	print_string("PoE: PSE image ");
-	itoa_short(poe_ilen);
-	print_string(" bytes, ");
-	if (!poe_img_ok) {
-		print_string("NOT FOUND or invalid at 0x60000 - PoE stays off\n");
+	poe_chip_id = (uint16_t)poe_fbuf[4] | ((uint16_t)poe_fbuf[5] << 8);
+	if (poe_want_id && poe_chip_id != poe_want_id)
+		return 0;
+
+	poe_len32 = 20UL;
+	poe_len32 += (uint32_t)poe_fbuf[6]  | ((uint32_t)poe_fbuf[7]  << 8);
+	poe_len32 += (uint32_t)poe_fbuf[8]  | ((uint32_t)poe_fbuf[9]  << 8);
+	poe_len32 += (uint32_t)poe_fbuf[10] | ((uint32_t)poe_fbuf[11] << 8);
+	poe_len32 += (uint32_t)poe_fbuf[12] | ((uint32_t)poe_fbuf[13] << 8);
+	if (poe_len32 <= 20UL || poe_len32 > PSE_IMG_MAX || (poe_len32 & 3UL))
+		return 0;
+	if (poe_chk_addr + poe_len32 > poe_chk_limit)
+		return 0;
+
+	poe_ilen = (uint16_t)poe_len32;
+	poe_sum32 = 0;
+	for (poe_off = 0; poe_off < poe_ilen; poe_off += 64) {
+		poe_s_n = (poe_ilen - poe_off > 64) ? 64 : (uint8_t)(poe_ilen - poe_off);
+		flash_region.addr = poe_chk_addr + poe_off;
+		flash_region.len = poe_s_n;
+		flash_read_bulk(poe_sbuf);
+		for (poe_s_i = 0; poe_s_i < poe_s_n; poe_s_i += 4) {
+			poe_word32 = (uint32_t)poe_sbuf[poe_s_i]
+				   | ((uint32_t)poe_sbuf[poe_s_i + 1] << 8)
+				   | ((uint32_t)poe_sbuf[poe_s_i + 2] << 16)
+				   | ((uint32_t)poe_sbuf[poe_s_i + 3] << 24);
+			poe_sum32 += poe_word32;
+		}
+	}
+	return (poe_sum32 == 0UL) ? 1 : 0;
+}
+
+/* Locate a valid PSE image: embedded 0x60000 first, then upper 0x1f0000 on >= 2 MB flash. */
+static uint8_t pse_locate_image(void)
+{
+	poe_want_id = 0;
+	poe_chk_addr = PSE_IMG_ADDR;
+	poe_chk_limit = PSE_IMG_ADDR + PSE_IMG_MAX;
+	if (pse_validate_at()) {
+		poe_img_addr = PSE_IMG_ADDR;
+		return 1;
+	}
+	if (pse_has_upper()) {
+		poe_chk_addr = PSE_IMG_UPPER_ADDR;
+		poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
+		if (pse_validate_at()) {
+			poe_img_addr = PSE_IMG_UPPER_ADDR;
+			return 1;
+		}
+	}
+	poe_img_addr = 0;
+	poe_ilen = 0;
+	return 0;
+}
+
+/* Compare poe_src_len bytes at poe_src_addr vs PSE_IMG_UPPER_ADDR. Returns 1 if identical. */
+static uint8_t pse_upper_matches_src(void)
+{
+	for (poe_off = 0; poe_off < poe_src_len; poe_off += 32) {
+		poe_s_n = (poe_src_len - poe_off > 32) ? 32 : (uint8_t)(poe_src_len - poe_off);
+		flash_region.addr = poe_src_addr + poe_off;
+		flash_region.len = poe_s_n;
+		flash_read_bulk(poe_sbuf);
+		flash_region.addr = PSE_IMG_UPPER_ADDR + poe_off;
+		flash_region.len = poe_s_n;
+		flash_read_bulk(poe_sbuf + 32);
+		for (poe_s_i = 0; poe_s_i < poe_s_n; poe_s_i++) {
+			if (poe_sbuf[poe_s_i] != poe_sbuf[32 + poe_s_i])
+				return 0;
+		}
+	}
+	return 1;
+}
+
+/*
+ * `poe stash [rtl8238b|rtl8238c|clear]`:
+ * Preserve a validated PSE firmware image in upper flash (0x1f0000..0x1f7fff)
+ * on >= 2 MB flash chips, above the 0x80000..0xfffff OTA staging area and below
+ * OEM/factory MAC sectors (0x1f9000..0x1fffff). Checks 0x60000 first; if empty,
+ * scans 0x80000..0x1effff (arbitrary byte alignment) for a stock PSE image.
+ */
+void poe_stash(uint8_t mode) __banked
+{
+	if (machine.poe.chip == POE_NONE)
+		return;
+	if (!pse_has_upper()) {
+		print_string("PoE: stash requires >= 2 MB flash\n");
 		return;
 	}
-	print_string("OK, uploading\n");
+	if (mode == POE_STASH_CLEAR) {
+		flash_init(0);
+		for (poe_k = 0; poe_k < (PSE_IMG_MAX / FLASH_SECTOR_SIZE); poe_k++) {
+			flash_region.addr = PSE_IMG_UPPER_ADDR + ((uint32_t)poe_k * FLASH_SECTOR_SIZE);
+			flash_sector_erase();
+		}
+		if (!machine.flash_sio)
+			flash_init(1);
+		print_string("PoE: cleared upper PSE slot 0x1f0000\n");
+		return;
+	}
+
+	poe_want_id = (mode == POE_STASH_8238B) ? PSE_CHIP_ID_8238B
+		    : (mode == POE_STASH_8238C) ? PSE_CHIP_ID_8238C : 0;
+	poe_scan_cnt = 0;
+	poe_src_addr = 0;
+	poe_src_len = 0;
+	poe_src_id = 0;
+
+	/* 1. Embedded slot 0x60000 takes precedence */
+	poe_chk_addr = PSE_IMG_ADDR;
+	poe_chk_limit = PSE_IMG_ADDR + PSE_IMG_MAX;
+	if (pse_validate_at()) {
+		poe_src_addr = PSE_IMG_ADDR;
+		poe_src_len = poe_ilen;
+		poe_src_id = poe_chip_id;
+		poe_scan_cnt = 1;
+	} else {
+		/* 2. Scan 0x80000..0x1effff for a stock PSE container (3-byte overlap) */
+		print_string("PoE: scanning 0x080000..0x1effff for PSE image...\n");
+		for (poe_calc = PSE_SCAN_START; poe_calc + 4UL <= PSE_SCAN_END; poe_calc += 61UL) {
+			poe_scan_n = (PSE_SCAN_END - poe_calc > 64UL) ? 64 : (uint8_t)(PSE_SCAN_END - poe_calc);
+			flash_region.addr = poe_calc;
+			flash_region.len = poe_scan_n;
+			flash_read_bulk(poe_sbuf);
+			for (poe_scan_i = 0; (uint8_t)(poe_scan_i + 3) < poe_scan_n; poe_scan_i++) {
+				if (poe_sbuf[poe_scan_i] == 0x00 && poe_sbuf[poe_scan_i + 1] == 0x00 &&
+				    poe_sbuf[poe_scan_i + 2] == 0x39 && poe_sbuf[poe_scan_i + 3] == 0x82) {
+					poe_chk_addr = poe_calc + poe_scan_i;
+					poe_chk_limit = PSE_SCAN_END;
+					if (pse_validate_at()) {
+						print_string("  found ");
+						print_chip_id(poe_chip_id);
+						print_string(" (");
+						itoa_short(poe_ilen);
+						print_string(" B) at ");
+						print_addr24(poe_chk_addr);
+						write_char('\n');
+						if (poe_scan_cnt == 0) {
+							poe_src_addr = poe_chk_addr;
+							poe_src_len = poe_ilen;
+							poe_src_id = poe_chip_id;
+						}
+						poe_scan_cnt++;
+						if (poe_want_id)
+							break;
+					}
+					/* Re-read current scan chunk since pse_validate_at uses poe_sbuf */
+					flash_region.addr = poe_calc;
+					flash_region.len = poe_scan_n;
+					flash_read_bulk(poe_sbuf);
+				}
+			}
+			if (poe_want_id && poe_scan_cnt)
+				break;
+		}
+	}
+
+	if (poe_scan_cnt == 0) {
+		print_string("PoE: no valid PSE image found in flash\n");
+		return;
+	}
+	if (poe_scan_cnt > 1 && !poe_want_id) {
+		print_string("PoE: multiple PSE images found - run 'poe stash rtl8238b' or 'poe stash rtl8238c'\n");
+		return;
+	}
+	if (poe_src_len > PSE_IMG_MAX)
+		return;
+
+	/* Skip flash wear if 0x1f0000 already holds the exact same image */
+	poe_want_id = poe_src_id;
+	poe_chk_addr = PSE_IMG_UPPER_ADDR;
+	poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
+	if (pse_validate_at() && poe_ilen == poe_src_len && pse_upper_matches_src()) {
+		print_string("PoE: 0x1f0000 already up to date (");
+		itoa_short(poe_src_len);
+		print_string(" B, ");
+		print_chip_id(poe_src_id);
+		print_string(")\n");
+		return;
+	}
+
+	/* Erase only the sectors needed inside 0x1f0000..0x1f7fff and copy */
+	flash_init(0);
+	poe_j = (uint8_t)(((uint32_t)poe_src_len + FLASH_SECTOR_SIZE - 1UL) / FLASH_SECTOR_SIZE);
+	for (poe_k = 0; poe_k < poe_j; poe_k++) {
+		flash_region.addr = PSE_IMG_UPPER_ADDR + ((uint32_t)poe_k * FLASH_SECTOR_SIZE);
+		flash_sector_erase();
+	}
+	for (poe_off = 0; poe_off < poe_src_len; poe_off += 64) {
+		poe_s_n = (poe_src_len - poe_off > 64) ? 64 : (uint8_t)(poe_src_len - poe_off);
+		flash_region.addr = poe_src_addr + poe_off;
+		flash_region.len = poe_s_n;
+		flash_read_bulk(poe_sbuf);
+		flash_region.addr = PSE_IMG_UPPER_ADDR + poe_off;
+		flash_region.len = poe_s_n;
+		flash_write_bytes(poe_sbuf);
+	}
+	if (!machine.flash_sio)
+		flash_init(1);
+
+	/* Re-verify full checksum + byte-for-byte match at 0x1f0000 */
+	poe_want_id = poe_src_id;
+	poe_chk_addr = PSE_IMG_UPPER_ADDR;
+	poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
+	if (pse_validate_at() && poe_ilen == poe_src_len && pse_upper_matches_src()) {
+		print_string("PoE: stashed ");
+		itoa_short(poe_src_len);
+		print_string(" B (");
+		print_chip_id(poe_src_id);
+		print_string(") from ");
+		print_addr24(poe_src_addr);
+		print_string(" to 0x1f0000, verified OK\n");
+	} else {
+		print_string("PoE: ERROR verifying stashed image at 0x1f0000\n");
+	}
+}
+
+static void poe_upload(void)
+{
+	poe_img_ok = pse_locate_image();
+	if (!poe_img_ok) {
+		print_string("PoE: PSE image NOT FOUND or invalid (checked 0x060000");
+		if (flash_size >= PSE_IMG_UPPER_MIN_FLASH)
+			print_string(", 0x1f0000");
+		print_string(") - PoE stays off\n");
+		return;
+	}
+	print_string("PoE: PSE image ");
+	itoa_short(poe_ilen);
+	print_string(" bytes (");
+	print_chip_id(poe_chip_id);
+	print_string(") at ");
+	print_addr24(poe_img_addr);
+	print_string(", OK, uploading\n");
 
 	pse_prepare();
 	pse_send();
@@ -604,8 +887,41 @@ void poe_info_print(void) __banked
 {
 	print_string("PoE: image ");
 	print_string(poe_up ? "accepted" : "not loaded");
+	if (poe_img_addr) {
+		print_string(" (");
+		print_addr24(poe_img_addr);
+		write_char(')');
+	}
 	print_string(", host poll ");
 	print_string(poe_poll_enabled ? "on\n" : "off\n");
+	print_string("flash slots: 0x060000=");
+	poe_want_id = 0;
+	poe_chk_addr = PSE_IMG_ADDR;
+	poe_chk_limit = PSE_IMG_ADDR + PSE_IMG_MAX;
+	if (pse_validate_at()) {
+		itoa_short(poe_ilen);
+		print_string("B(");
+		print_chip_id(poe_chip_id);
+		write_char(')');
+	} else {
+		print_string("none");
+	}
+	print_string(", 0x1f0000=");
+	if (!pse_has_upper()) {
+		print_string("n/a(<2MB)\n");
+	} else {
+		poe_want_id = 0;
+		poe_chk_addr = PSE_IMG_UPPER_ADDR;
+		poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
+		if (pse_validate_at()) {
+			itoa_short(poe_ilen);
+			print_string("B(");
+			print_chip_id(poe_chip_id);
+			print_string(")\n");
+		} else {
+			print_string("none\n");
+		}
+	}
 	print_string("boot: early ack/ec/act, late ack/ec/act =");
 	for (poe_k = 0; poe_k < 6; poe_k++) {
 		write_char(' ');
