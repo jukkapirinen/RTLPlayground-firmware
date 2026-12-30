@@ -49,6 +49,11 @@ void poe_wd_set(uint8_t port_num, uint8_t minutes) __banked;
 /* Runtime PoE power budget override in watts (1..999). */
 void poe_budget_set(uint16_t watts) __banked;
 
+#ifdef POE_CHIP_HS104
+/* Set per-port PSE protocol mode (0-based port; POE_PROTO_BT/HIPOE/AT/AF). */
+void poe_proto_set(uint8_t port_num, uint8_t proto) __banked;
+#endif
+
 /* Once-a-second hook from the main loop: energy counters, PD events, host poll. */
 void poe_tick(void) __banked;
 

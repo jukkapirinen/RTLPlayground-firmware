@@ -99,18 +99,18 @@ ifneq ($(MACHINE_PCB_NAME),)
 endif
 endif
 endif
-# PoE PSE firmware image (PoE boards only, see poe_rtl8238.c and doc/poe.md): a
-# board whose PCB source has `#define POE_CHIP_<chip>` gets that macro on every
-# file and the vendor PSE image, extracted from its own OEM firmware with
-# tools/poe/extract_pse_image.py, embedded at PSE_IMAGE_LOCATION (0x60000, must
-# match PSE_IMG_ADDR in poe_rtl8238.c). The web UI must then end below it.
+# PoE PSE support (see poe_rtl8238.c, poe_hs104.c and doc/poe.md): a board
+# whose PCB source has `#define POE_CHIP_<chip>` gets that macro on every file.
+# Volatile PSEs (RTL8238B/C) additionally need the vendor PSE image embedded at
+# PSE_IMAGE_LOCATION (0x60000); standalone I2C PSEs (HS104) need no image blob.
 PSE_IMAGE_LOCATION = 393216
 PSE_IMAGE ?= stock_fw/pse_image.bin
 POE_MACHINE := $(if $(strip $(MACHINE_SRC)),$(shell sed -n 's/^$Hdefine \(POE_CHIP_[A-Z0-9_]*\).*/\1/p' $(MACHINE_SRC) 2>/dev/null | head -n 1))
+POE_NEEDS_IMAGE := $(filter POE_CHIP_RTL8238,$(POE_MACHINE))
 ifneq ($(POE_MACHINE),)
 	MACHINE_CC_FLAGS += -D$(POE_MACHINE)=
 endif
-HTML_LIMIT := $(if $(POE_MACHINE),$(PSE_IMAGE_LOCATION),$(DEFAULT_CONFIG_LOCATION))
+HTML_LIMIT := $(if $(POE_NEEDS_IMAGE),$(PSE_IMAGE_LOCATION),$(DEFAULT_CONFIG_LOCATION))
 
 # Health instrumentation and the "health" console command: HEALTH=1 gmake ...
 ifneq ($(HEALTH),)
@@ -258,7 +258,8 @@ SRCS += \
 	rtl837x_lacp.c \
 	rtl837x_trap.c \
 	rtl837x_stp_cli.c \
-	poe_rtl8238.c
+	poe_rtl8238.c \
+	poe_hs104.c
 SRCS += \
 	httpd/httpd.c \
 	httpd/page_impl.c \
@@ -370,14 +371,14 @@ $(BUILDDIR)/rtlplayground.ihx: $(STARTUP_OBJ) $(filter-out $(STARTUP_OBJ) $(MACH
 $(BUILDDIR)/rtlplayground.img: $(BUILDDIR)/rtlplayground.ihx
 	objcopy --input-target=ihex -O binary $< $@
 
-$(OUTPUT): $(BUILDDIR)/rtlplayground.img $(CONFIG) $(CONFIG_STAMP) $(if $(POE_MACHINE),$(wildcard $(PSE_IMAGE))) | tools
+$(OUTPUT): $(BUILDDIR)/rtlplayground.img $(CONFIG) $(CONFIG_STAMP) $(if $(POE_NEEDS_IMAGE),$(wildcard $(PSE_IMAGE))) | tools
 	@mkdir -p "$(dir $@)"
 	if [ -e "$@" ]; then rm "$@"; fi
 	tools/$(BUILDDIR)/imagebuilder -i $(BUILDDIR)/rtlplayground.img "$@"
 	tools/$(BUILDDIR)/fileadder -a $(DEFAULT_CONFIG_LOCATION) -s $(IMAGESIZE) -l $(CONFIG_LOCATION) -d "$(CONFIG)" "$@"
 	tools/$(BUILDDIR)/fileadder -a $(CONFIG_LOCATION) -s $(IMAGESIZE) -l $(IMAGESIZE) -d "$(CONFIG)" "$@"
 	tools/$(BUILDDIR)/fileadder -a $(HTML_LOCATION) -s $(IMAGESIZE) -l $(HTML_LIMIT) -z -d $(HTML_MIN) -b BANK1 "$@"
-	@if [ -n "$(POE_MACHINE)" ]; then \
+	@if [ -n "$(POE_NEEDS_IMAGE)" ]; then \
 		if [ -f "$(PSE_IMAGE)" ]; then \
 			tools/$(BUILDDIR)/fileadder -a $(PSE_IMAGE_LOCATION) -s $(IMAGESIZE) -l $(DEFAULT_CONFIG_LOCATION) -d "$(PSE_IMAGE)" "$@"; \
 		else \
