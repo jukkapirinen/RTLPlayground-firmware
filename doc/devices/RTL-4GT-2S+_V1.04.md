@@ -22,12 +22,19 @@ make MACHINE=S604GTP_2SX_SL
 - SFP module insert/remove detection on both cages
 - Copper and SFP port LEDs, including activity
 - Power LED (solid once booted)
-- PoE works standalone (PDs are powered), but is not configurable via RTLPlayground
+- Factory MAC address read from `0x1FC000`
+- PoE control & telemetry via Hasivo `HS104PTI` (`0x0d`) on HW I2C0 (`GPIO46`/`GPIO47`, no firmware blob required): dashboard PoE card, `/poe.json`, per-port on/off/reset, per-port protocol selection (`BT` 60 W / `HiPoE` 90 W / `AT` 30 W / `AF` 15.4 W, default Port 1 = `BT`, Ports 2–4 = `AT`), editable power budget (`poe budget`), link watchdog, 802.3af/at/bt Class 0–8 & V/mA/W/Wh reporting
+- Per-port PoE LEDs via Hasivo `STC8` LED MCU (`0x4d`) on HW I2C0
 
 ### What does not work
 
-- The per-port PoE LEDs stay off
 - Reset button
+
+### Hardware notes
+
+- PoE daughterboard: `HS-4Port-2021 V1.01` with `HS104PTI` (1× 802.3bt/HiPoE + 3× 802.3at, 65 W budget in stock `0x1FC02C`)
+- SPI flash: `U6` (`FM25Q16A`, 2 MB)
+- Factory MAC: `0x1FC000` (`0x1FD000` holds model string `S604GTP-2SX-SL` / `HS72_V1.04`)
 
 ### Not tested
 
