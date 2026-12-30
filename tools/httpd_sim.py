@@ -65,8 +65,42 @@ state = {
                 {"cfg":[],"aggValid":0,"agg":"000000000000","members":[]},
                 {"cfg":[],"aggValid":0,"agg":"000000000000","members":[]}
             ],
-    "lacp_ports": []
+    "lacp_ports": [],
+    "poe_mode": "none",
+    "poe": None,
 }
+
+POE_PROTO_MAP = {"bt": 0, "hipoe": 1, "at": 2, "af": 3}
+POE_PROTO_NAMES = ["BT", "HiPoE", "AT", "AF"]
+
+def init_poe_state(mode):
+    state["poe_mode"] = mode
+    if mode == "hs104":
+        machine_config["is_sfp"] = [0, 0, 0, 0, 0, 1, 1]
+        state["poe"] = {
+            "up": True,
+            "hw": True,
+            "budget": 65,
+            "ports": [
+                {"port": 1, "admin": True,  "on": True,  "proto": 0, "class": 8,   "v2": 107, "ma": 560, "e": 320000, "wd": 0},
+                {"port": 2, "admin": True,  "on": True,  "proto": 2, "class": 4,   "v2": 107, "ma": 190, "e": 115000, "wd": 5},
+                {"port": 3, "admin": True,  "on": False, "proto": 2, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
+                {"port": 4, "admin": False, "on": False, "proto": 2, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
+            ],
+        }
+    elif mode == "rtl8238":
+        state["poe"] = {
+            "up": True,
+            "budget": 150,
+            "ports": [
+                {"port": 1, "admin": True,  "on": True,  "class": 4,   "v2": 106, "ma": 240, "e": 180000, "wd": 0},
+                {"port": 2, "admin": True,  "on": False, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
+                {"port": 3, "admin": True,  "on": True,  "class": 2,   "v2": 106, "ma": 95,  "e": 72000,  "wd": 10},
+                {"port": 4, "admin": False, "on": False, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
+            ],
+        }
+    else:
+        state["poe"] = None
 
 hashTag = {"spa":    1,
            "smac":   2,
@@ -97,7 +131,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def api_handlers(self,query):
-        return {
+        handlers = {
             "/bandwidth.json": self._api_bandwidth,
             "/cmd_log": self._api_cmd_log,
             "/counters.json": self._api_counters,
@@ -117,6 +151,9 @@ class Handler(SimpleHTTPRequestHandler):
             "/vlan.json": lambda: self._api_vlan(query),
             "/vlanlist.json": self._api_vlanlist,
         }
+        if state["poe"] is not None:
+            handlers["/poe.json"] = self._api_poe
+        return handlers
 
     def _send(self, status, body=b"", content_type="text/plain",
               headers=()):
@@ -354,7 +391,77 @@ class Handler(SimpleHTTPRequestHandler):
             "ntp": self._parse_ntp,
             "lag": self._parse_lag,
             "laghash": self._parse_laghash,
+            "poe": self._parse_poe,
         }
+
+    def _parse_poe(self, pieces):
+        poe = state["poe"]
+        if poe is None:
+            return b"PoE not supported on this machine"
+        if len(pieces) >= 2 and pieces[1] == "status":
+            has_proto = poe["ports"] and "proto" in poe["ports"][0]
+            lines = ["Port Admin Proto Power Class   V    mA" if has_proto else "Port Admin Power Class   V    mA"]
+            for p in poe["ports"]:
+                adm = "on " if p["admin"] else "off"
+                pwr = "yes" if p["on"] else "no "
+                cls = "-" if p["class"] == 255 else str(p["class"])
+                v = int(round(p["v2"] / 2)) if p["on"] else 0
+                if has_proto:
+                    pr = POE_PROTO_NAMES[p["proto"]].ljust(5)
+                    lines.append(f" {p['port']}    {adm}   {pr} {pwr}   {cls}    {v}  {p['ma']}")
+                else:
+                    lines.append(f" {p['port']}    {adm}   {pwr}   {cls}    {v}  {p['ma']}")
+            return "\n".join(lines).encode("utf-8")
+        if len(pieces) >= 2 and pieces[1] == "info":
+            if state["poe_mode"] == "hs104":
+                return f"PoE: HS104 ready, budget {poe['budget']}W, LED MCU 0x4d ok".encode("utf-8")
+            return f"PoE: image accepted, host poll off (budget {poe['budget']}W)".encode("utf-8")
+        if len(pieces) >= 3 and pieces[1] == "budget":
+            w = int(pieces[2])
+            if 1 <= w <= 999:
+                poe["budget"] = w
+                return f"PoE: budget set to {w}W".encode("utf-8")
+            return b"Error: poe budget <1-999>"
+        if len(pieces) >= 4 and pieces[1] == "port":
+            idx = int(pieces[2]) - 1
+            if 0 <= idx < len(poe["ports"]):
+                p = poe["ports"][idx]
+                act = pieces[3]
+                if act == "on":
+                    p["admin"] = True
+                    return f"PoE: port {p['port']} enabled".encode("utf-8")
+                if act == "off":
+                    p["admin"] = False
+                    p["on"] = False
+                    p["v2"] = 0
+                    p["ma"] = 0
+                    p["class"] = 255
+                    return f"PoE: port {p['port']} disabled".encode("utf-8")
+                if act == "reset":
+                    return f"PoE: port {p['port']} power-cycled".encode("utf-8")
+        if len(pieces) >= 4 and pieces[1] == "proto":
+            idx = int(pieces[2]) - 1
+            mode = POE_PROTO_MAP.get(pieces[3])
+            if 0 <= idx < len(poe["ports"]) and mode is not None and "proto" in poe["ports"][idx]:
+                poe["ports"][idx]["proto"] = mode
+                return f"PoE: port {idx + 1} protocol {POE_PROTO_NAMES[mode]}".encode("utf-8")
+            return b"Error: poe proto <1-8> <bt|hipoe|at|af>"
+        if len(pieces) >= 4 and pieces[1] == "watchdog":
+            idx = int(pieces[2]) - 1
+            if 0 <= idx < len(poe["ports"]):
+                poe["ports"][idx]["wd"] = 0 if pieces[3] == "off" else max(0, min(40, int(pieces[3])))
+                return None
+        if len(pieces) >= 3 and pieces[1] == "global":
+            on = pieces[2] == "on"
+            for p in poe["ports"]:
+                p["admin"] = on
+                if not on:
+                    p["on"] = False
+                    p["v2"] = 0
+                    p["ma"] = 0
+                    p["class"] = 255
+            return (b"PoE: all ports enabled" if on else b"PoE: all ports disabled")
+        return b"usage: poe status | info | load | budget <1-999> | port <1-8> <on|off|reset> | proto <1-8> <bt|hipoe|at|af> | watchdog <1-8> <min|off> | global <on|off>"
 
     def remove_vlan(self, id):
         global state
@@ -805,7 +912,23 @@ class Handler(SimpleHTTPRequestHandler):
                 for i in range(1, PORTS + 1)
             ]
 
+    def _api_poe(self):
+        return state["poe"]
+
     def _api_information(self):
+        if state["poe_mode"] == "hs104":
+            return {
+                "ip_address":"192.168.10.247",
+                "ip_gateway":"192.168.10.1",
+                "ip_netmask":"255.255.255.0",
+                "ip_source":"static",
+                "mac_address":"02:00:00:00:04:01",
+                "sw_ver":"0.1-sim",
+                "uptime":f"0x{int(time.time()) - started:08x}",
+                "hw_ver":"POEPlus S604GTP-2SX-SL",
+                "flash_size":"2 MB",
+                "pcb_ver":"RTL_4GT_2S__V1_04"
+            }
         return {
             "ip_address":"192.168.10.247",
             "ip_gateway":"192.168.2.22",
@@ -893,6 +1016,7 @@ if __name__ == "__main__":
     parser.add_argument("--machine", default=None, help="path to machine.c or .h file to parse (optional)")
     parser.add_argument("--port", default=8081, type=int, help="port to bind to (default 8081)")
     parser.add_argument("--bindaddr", default="127.0.0.1", help="address to bind (default 127.0.0.1)")
+    parser.add_argument("--poe", choices=("none", "hs104", "rtl8238"), default="none", help="simulate PoE PSE (/poe.json and poe commands)")
     parser.add_argument("--verbose", action="store_true", help="enable verbose output")
 
     args = parser.parse_args()
@@ -903,6 +1027,9 @@ if __name__ == "__main__":
     if(args.machine is not None):
         vprint("Loading machine configuration:"+args.machine)
         loadMachineConfig(args.machine)
+
+    if args.poe != "none":
+        init_poe_state(args.poe)
 
     HOST = args.bindaddr
     PORT = args.port
