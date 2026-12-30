@@ -13,8 +13,9 @@ RTLPlayground performs the same upload. The image itself is Realtek code, so it 
 | Switch | Board (silkscreen) | PoE chip | Machine name | Extraction option |
 |---|---|---|---|---|
 | Horaco ZX-AFGW-SWTG218ANS-150 | PCB-AFG-SWTG118ANS-V1.2-17459 | RTL8238B | `HORACO_ZX_AFGW_SWTG218ANS_150` | `--use rtl8238b` |
+| keepLiNK KP-9000-9XHPML-X | 2M-PCB51-ML-V1.1 / V1.2 | RTL8238B / RTL8238C | `KEEPLINK_KP_9000_9XHPML_X` | `--use rtl8238b` or `--use rtl8238c` |
 
-Other switches with an RTL8238B/C can be added (section 1); RTL8238C boards have not been tested yet.
+Other switches with an RTL8238B/C can be added (section 1). Both RTL8238B and RTL8238C have been verified on hardware.
 
 **What you need**
 
@@ -138,6 +139,18 @@ The PSE image is part of the firmware image, so it is installed with it whatever
 
 An update from the web UI reboots the switch without cutting its power, like the `reset` command: the PSE keeps running, the new firmware finds it running and keeps it, and the powered devices stay up (section 5). After flashing with a clip, the switch starts from power-off, so the image is uploaded and the PoE devices start with it.
 
+### Keeping the PSE image in upper flash (`poe stash`, >= 2 MB flash)
+
+On switches with a 2 MB (or larger) SPI flash, `0x1F0000–0x1F7FFF` (32 KiB) sits above the Web UI OTA staging area (`0x080000–0x0FFFFF`) and safely below the vendor/factory MAC sectors (`0x1F9000–0x1FFFFF`). RTLPlayground checks `0x060000` first, and if empty falls back to `0x1F0000` (after verifying the container header and full 32-bit zero-sum checksum).
+
+This lets you keep the vendor PSE blob in upper flash once and install **blob-free** RTLPlayground firmware updates from then on:
+
+1. Either boot once with `stock_fw/pse_image.bin` embedded at `0x060000`, **or** flash a blob-free RTLPlayground image into `0x000000–0x07FFFF` while the upper half of the stock OEM image still sits in `0x080000–0x1EFFFF` (before any Web UI OTA update erases `0x080000–0x0FFFFF`).
+2. Run `poe stash` (or `poe stash rtl8238b` / `poe stash rtl8238c` if the stock flash holds both images). It validates the full 32-bit checksum, copies the image to `0x1F0000`, and verifies it byte-for-byte.
+3. Run `poe info` to confirm `0x1f0000=...`, and `poe load` if PoE was not yet running. Future Web UI updates using blob-free builds will preserve `0x1F0000` and keep PoE working across cold starts.
+
+To erase the upper-flash slot, run `poe stash clear`.
+
 ### Changing the PSE image later
 
 Run step 3.2 again, then `make MACHINE=<NAME>`: the build re-embeds the image when `stock_fw/pse_image.bin` is newer than the firmware file. After flashing, the running PSE keeps its old image until the next cold boot (power off and on), or until the `poe load` command, which uploads it at once and power-cycles every powered device.
@@ -226,6 +239,7 @@ Console and `/cmd` commands:
 | `poe watchdog N <1-40\|off>` | power-cycle port N when it is powered but has had no Ethernet link for that many minutes |
 | `poe global on\|off` | all ports |
 | `poe load` | force a new upload (power-cycles every powered device) |
+| `poe stash [rtl8238b\|rtl8238c\|clear]` | copy a validated PSE image from `0x060000` (or scan `0x080000–0x1EFFFF`) into preserved upper slot `0x1F0000` on >= 2 MB flash, or clear it |
 | `poe poll on\|off` | periodic host poll of the PSE, off by default |
 
 The web UI shows a PoE box on the dashboard (budget, total power, per-port state) and PoE controls on the Ports page (enable, reset, power budget, and link watchdog). Settings are saved with the configuration as `poe port N off`, `poe budget <W>`, and `poe watchdog N M` lines.

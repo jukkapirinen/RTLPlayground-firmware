@@ -71,11 +71,11 @@ Tested on one device with this board definition:
 - VLANs (untagged and tagged, per-port PVID), EEE off, saving the configuration, restart.
 - Reset button and factory MAC as described above.
 - Updates over the web UI.
+- PoE on `StandardPOE8-SKY-V1.3` (`RTL8238C`, 8 ports on `0x20`/`0x21` with `ch_rev = 0x01`), including upper-flash `poe stash rtl8238c` (`0x1F0000`), cold boot auto-load, and blob-free web UI updates.
 
 Not tested:
 
 - SFP+ (no module at hand); its wiring is that of the V1.1.
-- PoE: the RTL8238C needs its image uploaded at every boot, otherwise the PoE ports stay dark. A driver will follow on top of the PoE infrastructure of #712.
 
 ### Machine target
 
