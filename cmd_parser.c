@@ -1924,6 +1924,13 @@ void cmd_parser(void) __banked
 			} else if (cmd_words_len >= 3 && cmd_compare(1, "poll")) {
 				poe_poll_enabled = cmd_compare(2, "on") ? 1 : 0;
 				print_string(poe_poll_enabled ? "PoE host poll on\n" : "PoE host poll off\n");
+			} else if (cmd_words_len >= 3 && cmd_compare(1, "budget")) {
+				uint8_t bn = atoi_short(cmd_words_b[2]);
+				if (bn && cmd_is_space_or_nul(cmd_words_b[2] + bn)
+				    && atoi_results_short >= 1 && atoi_results_short <= 999)
+					poe_budget_set(atoi_results_short);
+				else
+					cmd_error("poe budget <1-999>\n");
 			} else if (cmd_words_len >= 4 && cmd_compare(1, "port")
 				   && atoi_byte(cmd_words_b[2])
 				   && atoi_results_u8 >= 1 && atoi_results_u8 <= machine.poe.n_ports) {
@@ -1945,7 +1952,10 @@ void cmd_parser(void) __banked
 			} else if (cmd_words_len >= 3 && cmd_compare(1, "global")) {
 				poe_global_set(cmd_compare(2, "on") ? 1 : 0);
 			} else {
-				print_string("usage: poe status | info | load | poll <on|off> | port <1-8> <on|off|reset> | watchdog <1-8> <min|off> | global <on|off>\n");
+				print_string("usage: poe status | info | load"
+					     " | poll <on|off> | budget <1-999>"
+					     " | port <1-8> <on|off|reset>"
+					     " | watchdog <1-8> <min|off> | global <on|off>\n");
 			}
 #else
 			print_string("PoE not supported on this machine\n");

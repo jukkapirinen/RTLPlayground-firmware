@@ -46,6 +46,9 @@ void poe_port_reset(uint8_t port_num) __banked;
  * but has had no link for `minutes` (1..40), 0 = off. */
 void poe_wd_set(uint8_t port_num, uint8_t minutes) __banked;
 
+/* Runtime PoE power budget override in watts (1..999). */
+void poe_budget_set(uint16_t watts) __banked;
+
 /* Once-a-second hook from the main loop: energy counters, PD events, host poll. */
 void poe_tick(void) __banked;
 

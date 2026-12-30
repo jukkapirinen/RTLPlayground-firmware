@@ -64,6 +64,7 @@ var LANG = {
         poe_sum: "{w} W of {b} W - {e} Wh since boot",
         poe_fw_ok: "PSE firmware loaded",
         poe_fw_bad: "PSE firmware not loaded",
+        poe_budget: "PoE power budget (W)",
         poe_reset: "Reset",
         poe_reset_t: "Power-cycle PoE on port {p}?",
         poe_reset_d: "The connected device loses power for about 2 seconds.",
@@ -1551,6 +1552,7 @@ var LANG = {
         poe_sum: "{w} W sur {b} W - {e} Wh depuis le démarrage",
         poe_fw_ok: "Firmware PSE chargé",
         poe_fw_bad: "Firmware PSE non chargé",
+        poe_budget: "Budget PoE (W)",
         poe_reset: "Redémarrer",
         poe_reset_t: "Couper puis rétablir le PoE du port {p} ?",
         poe_reset_d: "L'appareil connecté perd son alimentation pendant environ 2 secondes.",
@@ -2491,6 +2493,7 @@ var CONF_CMDS = [
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
     /^poe\s+port\s+\d\s+(on|off)$/,
+    /^poe\s+budget\s+\d{1,3}$/,
     /^poe\s+watchdog\s+\d\s+(off|\d{1,2})$/,
 ];
 
@@ -2859,6 +2862,8 @@ function poeRender() {
     bar.style.width = pct + "%";
     bar.className = pct > 85 ? "hot" : "";
     $("poefw").innerHTML = j.up ? badge(t("poe_fw_ok"), "ok") : badge(t("poe_fw_bad"), "bad");
+    var bud = $("poebud");
+    if (bud && document.activeElement !== bud && j.budget != null) bud.value = j.budget;
     poePortsUi();
 }
 
@@ -2930,6 +2935,19 @@ function poePortsUi() {
         $("ppoew" + p.port).textContent = p.on ? poeWatts(p).toFixed(1) + " W" : "";
     });
 }
+function poeBudgetApply() {
+    var v = parseInt($("poebud").value, 10);
+    if (!(v >= 1 && v <= 999)) {
+        toast(t("poe_budget") + ": 1-999", "err");
+        return;
+    }
+    if (S.poe && v === S.poe.budget) return;
+    postCmd("poe budget " + v).then(poeFetch).catch(function() {});
+}
+$("poebudset").addEventListener("click", poeBudgetApply);
+$("poebud").addEventListener("keydown", function(e) {
+    if (e.key === "Enter") poeBudgetApply();
+});
 var statusPoller = new Poller(pollStatus, 2500);
 statusPoller.start();
 
@@ -5361,6 +5379,11 @@ function mergeConf(base, texts) {
                 // PoE ports are on by default: only "off" is kept in the config
                 drop(new RegExp("^" + m[1] + " (on|off)$"));
                 if (m[2] === "off") conf.push(line);
+                return;
+            }
+            if ((m = line.match(/^poe budget (\d{1,3})$/))) {
+                drop(/^poe budget /);
+                conf.push(line);
                 return;
             }
             if ((m = line.match(/^(poe watchdog \d) (off|\d{1,2})$/))) {

@@ -222,12 +222,13 @@ Console and `/cmd` commands:
 | `poe info` | image and boot diagnostics |
 | `poe port N on\|off` | enable or disable PoE on port N |
 | `poe port N reset` | power-cycle port N |
+| `poe budget <1-999>` | set runtime total PoE power budget in watts |
 | `poe watchdog N <1-40\|off>` | power-cycle port N when it is powered but has had no Ethernet link for that many minutes |
 | `poe global on\|off` | all ports |
 | `poe load` | force a new upload (power-cycles every powered device) |
 | `poe poll on\|off` | periodic host poll of the PSE, off by default |
 
-The web UI shows a PoE box on the dashboard (budget, total power, per-port state) and PoE controls on the Ports page. Disabled ports and watchdog settings are saved with the configuration as `poe port N off` and `poe watchdog N M` lines.
+The web UI shows a PoE box on the dashboard (budget, total power, per-port state) and PoE controls on the Ports page (enable, reset, power budget, and link watchdog). Settings are saved with the configuration as `poe port N off`, `poe budget <W>`, and `poe watchdog N M` lines.
 
 ## 7. Troubleshooting
 

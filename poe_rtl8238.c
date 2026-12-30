@@ -71,6 +71,7 @@ static __xdata uint8_t poe_up;		// 1 once an image was uploaded and accepted
 static __xdata uint8_t poe_k;
 static __xdata uint8_t poe_c;
 static __xdata uint8_t poe_admin = 0xff;	// per-port admin state, bit n = port n (0-based)
+static __xdata uint16_t poe_budget_w;		// runtime budget override (0 = use machine.poe.budget_w)
 static __xdata uint8_t poe_live;	// 1 once the startup config ran: ports may be enabled
 static __xdata uint8_t poe_prev_on;	// ports delivering power at the last sample
 static __xdata uint8_t poe_secs;	// poe_tick() second counter
@@ -841,6 +842,16 @@ static void out_dec(void)
 		char_to_html(poe_dig[--poe_k]);
 }
 
+void poe_budget_set(uint16_t watts) __banked
+{
+	if (!watts || watts > 999)
+		return;
+	poe_budget_w = watts;
+	print_string("PoE budget: ");
+	itoa_short(watts);
+	print_string(" W\n");
+}
+
 /*
  * GET /poe.json:
  * {"up":true,"budget":150,"ports":[{"port":1,"admin":true,"on":true,
@@ -854,7 +865,7 @@ void send_poe(void) __banked
 	str_code_to_html("{\"up\":");
 	str_code_to_html(poe_up ? "true" : "false");
 	str_code_to_html(",\"budget\":");
-	poe_calc = machine.poe.budget_w;	out_dec();
+	poe_calc = poe_budget_w ? poe_budget_w : machine.poe.budget_w;	out_dec();
 	str_code_to_html(",\"ports\":[");
 	for (poe_port_num = 0; poe_port_num < machine.poe.n_ports; poe_port_num++) {
 		if (poe_up) {

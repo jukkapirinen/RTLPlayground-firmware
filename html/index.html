@@ -90,9 +90,10 @@ section.tab.act{display:block}
 @media (max-width:930px) {
   #lagwrap {grid-template-columns:1fr}
 }
-.poecol,#poecard{display:none}
+.poecol,#poecard,.poerow{display:none}
 body.haspoe .poecol{display:table-cell}
 body.haspoe #poecard{display:block}
+body.haspoe .poerow{display:flex}
 #poebar{height:6px;border-radius:3px;background:var(--bd);overflow:hidden;margin:6px 0 12px}
 #poebar i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
 #poebar i.hot{background:var(--warn)}
@@ -290,6 +291,11 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
 
     <section class="tab" id="tab-ports">
       <div class="card"><h2 data-i18n="pt_title">Port configuration</h2>
+        <div class="poerow" style="align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+          <span class="small mut" data-i18n="poe_budget">PoE power budget (W)</span>
+          <input class="in sm" id="poebud" type="number" min="1" max="999" style="width:5.5em">
+          <button class="ctl" id="poebudset" data-i18n="c_apply">Apply</button>
+        </div>
         <div class="scrollx"><table class="t" id="ptable">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_name">Name</th><th data-i18n="c_link">Link</th><th data-i18n="pt_conn">Devices learned</th><th data-i18n="pt_speed">Speed</th><th data-i18n="c_enabled">Enabled</th><th data-i18n="pt_mtu">MTU</th><th class="poecol">PoE</th><th></th></tr></thead>
           <tbody></tbody></table></div>
