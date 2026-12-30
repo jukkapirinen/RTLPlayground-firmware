@@ -1,4 +1,6 @@
 #define MACHINE_CHIPSET RTL8373
+// RTL8238B/C PSE on bit-banged I2C (GPIO46/47), firmware uploaded at boot
+#define POE_CHIP_RTL8238
 #include "machine_defs.h"
 
 __code const struct machine machine = {
@@ -41,4 +43,9 @@ __code const struct machine machine = {
 			0x15, 0x15, 0x16, 0x18, 0x19,
 			0x1a, 0x19, 0x1d, 0x1e, 0x1c,
 			0x1d, 0x20, 0x21 },
+#ifdef POE_PRESENT
+	// RTL8238B/C (8 ports) on bit-banged I2C, SCL = GPIO46 / SDA = GPIO47.
+	// Slave 0x20 = ports 1-4 (reversed channel order), 0x21 = ports 5-8.
+	.poe = { .chip = POE_RTL8238, .addr0 = 0x20, .addr1 = 0x21, .n_ports = 8, .budget_w = 130, .ch_rev = 0x01 },
+#endif
 };
