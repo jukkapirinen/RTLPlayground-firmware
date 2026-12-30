@@ -90,10 +90,11 @@ section.tab.act{display:block}
 @media (max-width:930px) {
   #lagwrap {grid-template-columns:1fr}
 }
-.poecol,#poecard,.poerow{display:none}
+.poecol,#poecard,.poerow,.poeproto{display:none}
 body.haspoe .poecol{display:table-cell}
 body.haspoe #poecard{display:block}
 body.haspoe .poerow{display:flex}
+body.haspoeproto .poeproto{display:table-cell}
 #poebar{height:6px;border-radius:3px;background:var(--bd);overflow:hidden;margin:6px 0 12px}
 #poebar i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
 #poebar i.hot{background:var(--warn)}
@@ -283,7 +284,7 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
           <div class="small"><span id="poesum"></span> <span id="poefw"></span></div>
           <div id="poebar"><i></i></div>
           <div class="scrollx"><table class="t" id="poet">
-            <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="poe_state">State</th><th class="num" data-i18n="poe_class">Class</th><th class="num">V</th><th class="num">mA</th><th class="num">W</th><th class="num">Wh</th></tr></thead>
+            <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="poe_state">State</th><th class="poeproto" data-i18n="poe_type">Type</th><th class="num" data-i18n="poe_class">Class</th><th class="num">V</th><th class="num">mA</th><th class="num">W</th><th class="num">Wh</th></tr></thead>
             <tbody></tbody></table></div>
         </div>
       </div>
