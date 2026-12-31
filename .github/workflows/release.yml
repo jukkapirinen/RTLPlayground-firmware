@@ -63,6 +63,7 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_NOTES: ${{ inputs.notes }}
           INPUT_PRE: ${{ inputs.prerelease }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
@@ -139,18 +140,31 @@ jobs:
           fi
           cat site/releases.json
 
+          # Generate release notes comparing against the previous stable tag for stable releases
+          if [ "$PRE" = "false" ]; then
+            PREV_TAG="$(git tag --sort=-creatordate -l 'v*' | grep -vxF "$TAG" | grep -Ev '-(alpha|beta|rc|test)' | head -n 1 || true)"
+          else
+            PREV_TAG="$(git tag --sort=-creatordate -l 'v*' | grep -vxF "$TAG" | head -n 1 || true)"
+          fi
+          printf '%s\n\nAll images are 512 KiB Web UI OTA builds.\nOn RTL8238B/C switches (>= 2 MB flash), stash the vendor PSE blob once with `poe stash` before updating. (HS104 switches need no PSE image.)\n\nNote: passwords are saved as BLAKE3 hashes (upstream PR #1037). If switching back to upstream `main` before PR #1037 merges, set `passwd` back to plaintext in `config.txt` first (or use the hardware reset button).\n' "$NOTES" > release_body.md
+          GEN_PAYLOAD="$(jq -n --arg tag "$TAG" --arg sha "$GITHUB_SHA" --arg prev "$PREV_TAG" \
+            '{tag_name:$tag, target_commitish:$sha} + (if $prev != "" then {previous_tag_name:$prev} else {} end)')"
+          if GEN_BODY="$(curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -d "$GEN_PAYLOAD" | jq -r '.body // empty')" && [ -n "$GEN_BODY" ]; then
+            printf '\n%s\n' "$GEN_BODY" >> release_body.md
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.build.outputs.tag }}
           name: ${{ steps.build.outputs.tag }}
           prerelease: ${{ steps.build.outputs.prerelease == 'true' }}
-          generate_release_notes: true
-          body: |
-            ${{ steps.build.outputs.notes }}
-
-            All images are blob-free 512 KiB Web UI OTA builds.
-            On RTL8238B/C switches (>= 2 MB flash), stash the vendor PSE blob once with `poe stash` before updating.
+          generate_release_notes: false
+          body_path: release_body.md
           files: |
             release_assets/*.bin
             release_assets/SHA256SUMS.txt

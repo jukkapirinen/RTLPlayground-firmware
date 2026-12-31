@@ -1,9 +1,15 @@
 # RTLPlayground
 
 > **PoE Release Fork (`poe-release`):** Integration & release branch combining upstream `RTLPlayground/firmware:main` with:
-> - **Realtek `RTL8238B/C` PoE** ([PR #1116](https://github.com/RTLPlayground/firmware/pull/1116)) + preserved upper-flash PSE slot (`0x1F0000`, `poe stash`) for blob-free OTA updates + **keepLiNK `KP-9000-9XHPML-X`** (`2M-PCB51-ML-V1.1/V1.2`, [docs](doc/devices/2M-PCB51-ML-V1.2.md))
-> - **Hasivo `HS104PTI` + `STC8` PoE** (100% blob-free) + **POEPlus `S604GTP-2SX-SL`** (`RTL-4GT-2S+ V1.04`, [docs](doc/devices/RTL-4GT-2S+_V1.04.md))
-> - **Runtime `poe budget <1-999>`**, **BLAKE3 password hashing** ([PR #1037](https://github.com/RTLPlayground/firmware/pull/1037) + automatic Web UI client-side hashing, [docs](doc/passwd.md)), and **in-UI selectable OTA** (`Firmware → Check releases`)
+> - **Prebuilt 512 KiB Web UI OTA targets** (no vendor PSE firmware images are distributed — follow the standard RTLPlayground initial flashing instructions first):
+>   - **Realtek `RTL8238B/C` PoE** ([PR #1116](https://github.com/RTLPlayground/firmware/pull/1116)) — stash the stock PSE image once into the preserved upper-flash slot (`0x1F0000`) with `poe stash` on >= 2 MB flash:
+>     - **keepLiNK `KP-9000-9XHPML-X`** (`KEEPLINK_KP_9000_9XHPML_X`, PCB `2M-PCB51-ML-V1.1/V1.2`, [docs](doc/devices/2M-PCB51-ML-V1.2.md))
+>     - **Horaco `ZX-AFGW-SWTG218ANS-150`** (`HORACO_ZX_AFGW_SWTG218ANS_150`, PCB `AFG-SWTG118ANS V1.2`)
+>   - **Hasivo `HS104PTI` PoE** — standalone PSE (no vendor PSE image needed):
+>     - **POEPlus `S604GTP-2SX-SL`** (`S604GTP_2SX_SL`, PCB `RTL-4GT-2S+ V1.04`, 1× `HS104PTI` + `STC8` LED MCU, [docs](doc/devices/RTL-4GT-2S+_V1.04.md))
+>     - **Hasivo `S1100WP-8GT-1SX-SE` / keepLiNK `KP-9000-9XHPML-X` V1.05** (`HASIVO_S1100WP_8GT_1SX_SE`, PCB `S1100W-8GT-1SX_SE V1.05` only — not `73N V1.03`, 2× `HS104PTI`, [docs](doc/devices/S1100W-8GT-1SX_SE_V1.05.md))
+> - **Extra features:** runtime `poe budget <1-999>`, **PoE Link/RX watchdog**, **per-port IEEE 802.3x PAUSE flow control** (`port <port> flow on|off`), **BLAKE3 password hashing** ([PR #1037](https://github.com/RTLPlayground/firmware/pull/1037) + automatic Web UI client-side hashing, [docs](doc/passwd.md)), and **in-UI selectable OTA** (`Firmware → Check releases`)
+> - **Switching back to upstream `main`:** passwords are saved as BLAKE3 hashes (`passwd blake3 <iterations> <salt> <digest>`, [PR #1037](https://github.com/RTLPlayground/firmware/pull/1037)). Before flashing an upstream `main` build that does not include PR #1037 yet, replace the `passwd blake3 ...` line with a plaintext `passwd <password>` in **System → Startup configuration → Write** (or use the hardware reset button), since upstream `main` truncates `passwd` to 20 characters and treats it as plaintext.
 >
 > **Links:** [Releases](https://github.com/jukkapirinen/RTLPlayground-firmware/releases) · [OTA Feed (`releases.json`)](https://jukkapirinen.github.io/RTLPlayground-firmware/releases.json) · [PoE Guide (`doc/poe.md`)](doc/poe.md) · [Compare vs upstream `main`](https://github.com/RTLPlayground/firmware/compare/main...jukkapirinen:RTLPlayground-firmware:poe-release) · [KeepLink vs PR #1116](https://github.com/Lefuneste83/RTLPlayground/compare/poe-rtl8238...jukkapirinen:RTLPlayground-firmware:poe-rtl8238-keeplink) · [HS104 vs PR #1116](https://github.com/Lefuneste83/RTLPlayground/compare/poe-rtl8238...jukkapirinen:RTLPlayground-firmware:poe-hs104)
 
