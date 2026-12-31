@@ -5703,6 +5703,12 @@ function fwForThisSwitch(u) {
 }
 var FW_FEED_DEF = "https://jukkapirinen.github.io/RTLPlayground-firmware/releases.json";
 var fwRelAll = [], fwRelShowAll = false;
+function fwShowRelMeta(a) {
+    var el = $("fwrnotes");
+    if (!a) { el.textContent = ""; return; }
+    el.innerHTML = esc(a.notes || "") +
+        (a.relUrl ? ' <a href="' + esc(a.relUrl) + '" target="_blank" rel="noopener">Release notes \u2197</a>' : "");
+}
 function fwRenderRelSel() {
     var sel = $("fwsel"), notes = $("fwrnotes"), pre = $("fwpre") && $("fwpre").checked;
     var list = fwRelAll.filter(function(a) { return pre || !a.pre; });
@@ -5723,7 +5729,7 @@ function fwRenderRelSel() {
     if (lim < list.length)
         sel.appendChild(h("option", { value: "ALL", text: "Show all (" + list.length + ")..." }));
     sel.disabled = false; $("fwdl").disabled = false;
-    notes.textContent = list[0].notes;
+    fwShowRelMeta(list[0]);
 }
 function fwValidateBuf(buf, name, expSha256) {
     var u = new Uint8Array(buf),
@@ -5803,7 +5809,7 @@ $("fwchk").addEventListener("click", function() {
         return r.json();
     }).then(function(j) {
         var base = url.replace(/[^\/]*$/, ""),
-            pcb = (S.info.pcb || "").trim(),
+            pcb = (S.info.pcb_ver || S.info.pcb || "").trim(),
             hw = (S.info.hw_ver || "").trim();
         fwRelAll = [];
         (j.releases || []).forEach(function(rel) {
@@ -5813,6 +5819,7 @@ $("fwchk").addEventListener("click", function() {
                 if (pcb && a.pcb && a.pcb !== pcb) return;
                 fwRelAll.push({
                     tag: rel.tag, date: rel.date || "", notes: rel.notes || "", pre: isPre,
+                    relUrl: rel.url || "",
                     machine: a.machine,
                     url: /^https?:\/\//i.test(a.file) ? a.file : (base + a.file),
                     name: a.file.split("/").pop(), sha256: a.sha256 || ""
@@ -5831,7 +5838,7 @@ $("fwsel").addEventListener("change", function() {
         return;
     }
     var a = fwRelAll[parseInt(this.value, 10)];
-    $("fwrnotes").textContent = a ? a.notes : "";
+    fwShowRelMeta(a);
 });
 $("fwdl").addEventListener("click", function() {
     var a = fwRelAll[parseInt($("fwsel").value, 10)];
