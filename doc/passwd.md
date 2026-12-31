@@ -2,11 +2,13 @@
 
 ## Plaintext passwords
 
-Set the login password in **System → Admin password**, or enter `passwd <password>` in the web or serial console. Sign back in and choose **Save to flash** to keep the change after reboot. The startup configuration stores the password in plaintext.
+Legacy `passwd <password>` lines in the startup configuration (or entered via the serial console / raw startup config editor) remain supported for backward compatibility. Choosing **Save to flash** in the web UI automatically upgrades any eligible plaintext `passwd <password>` line (1–20 bytes, no whitespace) to a salted BLAKE3 hash.
 
 ## Hashed passwords
 
-To store a password hash, supply a pre-generated record in this format. Use a decimal count from 1 to 64 without leading zeros, an eight-digit hexadecimal salt and a 32-digit hexadecimal digest. The switch treats malformed records as plaintext passwords.
+Setting a password in **System → Admin password** hashes it in the browser with BLAKE3 (42 iterations and a fresh random 4-byte salt) and sends a `passwd blake3` record to the switch — the plaintext password is not stored in the startup configuration.
+
+To supply a pre-generated record manually, use this format (decimal count from 1 to 64 without leading zeros, an eight-digit hexadecimal salt, and a 32-digit hexadecimal digest; malformed records are treated as plaintext):
 
 ```text
 passwd blake3 <iterations> <salt> <digest>
@@ -20,4 +22,4 @@ Run `tools/passwd [blake3] [iterations [salt]]` with `b3sum` installed. It promp
 
 Anyone with the hash can test password guesses offline. HTTP sends the login password in cleartext, and debug builds log raw HTTP input.
 
-Before downgrading to firmware without hash support, set a plaintext password in **System → Admin password**, sign back in and choose **Save to flash**. Confirm the saved configuration contains the plaintext password you intend to use.
+Before downgrading to firmware without hash support, replace the `passwd blake3 ...` line with a plaintext `passwd <password>` line in the raw startup config editor (**System → Startup configuration → Write**) or via the serial console, and confirm the saved configuration contains the plaintext password before flashing.

@@ -5179,6 +5179,69 @@ $("sy-sesstmo").addEventListener("change", function() {
         sysLoad()
     });
 });
+// Single-block BLAKE3 (compatible with crypto/blake3.c & passwd_hash.c, works on plain HTTP)
+var B3_IV = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+var B3_PERM = [2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8];
+function b3Rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+function b3Block(inp) {
+    var m = new Uint32Array(16), i, r, t;
+    for (i = 0; i < inp.length; i++) m[i >>> 2] |= (inp[i] & 0xff) << ((i & 3) << 3);
+    var v = new Uint32Array(16);
+    for (i = 0; i < 8; i++) v[i] = B3_IV[i];
+    for (i = 0; i < 4; i++) v[8 + i] = B3_IV[i];
+    v[12] = 0; v[13] = 0; v[14] = inp.length; v[15] = 11; // CHUNK_START | CHUNK_END | ROOT
+    function g(a, b, c, d, mx, my) {
+        v[a] = (v[a] + v[b] + mx) >>> 0; v[d] = b3Rotr(v[d] ^ v[a], 16) >>> 0;
+        v[c] = (v[c] + v[d]) >>> 0;      v[b] = b3Rotr(v[b] ^ v[c], 12) >>> 0;
+        v[a] = (v[a] + v[b] + my) >>> 0; v[d] = b3Rotr(v[d] ^ v[a], 8) >>> 0;
+        v[c] = (v[c] + v[d]) >>> 0;      v[b] = b3Rotr(v[b] ^ v[c], 7) >>> 0;
+    }
+    for (r = 0; r < 7; r++) {
+        g(0, 4, 8, 12, m[0], m[1]);  g(1, 5, 9, 13, m[2], m[3]);
+        g(2, 6, 10, 14, m[4], m[5]); g(3, 7, 11, 15, m[6], m[7]);
+        g(0, 5, 10, 15, m[8], m[9]); g(1, 6, 11, 12, m[10], m[11]);
+        g(2, 7, 8, 13, m[12], m[13]); g(3, 4, 9, 14, m[14], m[15]);
+        if (r < 6) {
+            t = new Uint32Array(16);
+            for (i = 0; i < 16; i++) t[i] = m[B3_PERM[i]];
+            m = t;
+        }
+    }
+    var out = new Uint8Array(32);
+    for (i = 0; i < 8; i++) {
+        var w = (v[i] ^ v[i + 8]) >>> 0;
+        out[i * 4] = w & 0xff; out[i * 4 + 1] = (w >>> 8) & 0xff;
+        out[i * 4 + 2] = (w >>> 16) & 0xff; out[i * 4 + 3] = (w >>> 24) & 0xff;
+    }
+    return out;
+}
+function b3Hex(u, len) {
+    var s = "", i;
+    for (i = 0; i < len; i++) s += (u[i] < 16 ? "0" : "") + u[i].toString(16);
+    return s;
+}
+function blake3Passwd(pw, rounds, saltIn) {
+    rounds = rounds || 42;
+    var salt = saltIn ? new Uint8Array(saltIn) : new Uint8Array(4);
+    if (!saltIn) {
+        if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(salt);
+        else for (var k = 0; k < 4; k++) salt[k] = Math.floor(Math.random() * 256);
+    }
+    var enc = new TextEncoder().encode(pw);
+    var cur = new Uint8Array(4 + enc.length);
+    cur.set(salt, 0); cur.set(enc, 4);
+    for (var i = 0; i < rounds; i++) cur = b3Block(cur);
+    return "blake3 " + rounds + " " + b3Hex(salt, 4) + " " + b3Hex(cur, 16);
+}
+var PASSWD_HASH_RX = /^passwd blake3 ([1-9]|[1-5]\d|6[0-4]) [0-9a-f]{8} [0-9a-f]{32}$/i;
+function upgradePasswdLine(line) {
+    if (!line.startsWith("passwd ") || PASSWD_HASH_RX.test(line)) return line;
+    var pw = line.slice(7);
+    if (!pw || /\s/.test(pw)) return line;
+    var enc = new TextEncoder().encode(pw);
+    if (enc.length < 1 || enc.length > 20) return line;
+    return "passwd " + blake3Passwd(pw);
+}
 $("sy-pwapply").addEventListener("click", function() {
     var a = $("sy-pw1").value,
         b = $("sy-pw2").value,
@@ -5196,7 +5259,7 @@ $("sy-pwapply").addEventListener("click", function() {
         return;
     }
     confirmModal(t("sy_pw_q"), t("sy_pw_d"), function() {
-        postCmd("passwd " + a).then(function() {
+        postCmd("passwd " + blake3Passwd(a)).then(function() {
             $("sy-pw1").value = $("sy-pw2").value = "";
         }).catch(function() {});
     });
@@ -5611,7 +5674,7 @@ $("saveBtn").addEventListener("click", function() {
         getText("/cmd_log"),
     ]).then(function(r) {
         var cur = r[0].replace(/\0[\s\S]*$/, "").split(/[\r\n]+/).map(normalizeConfigLine).filter(Boolean);
-        var merged = mergeConf(cur, [r[1].replace(/\0[\s\S]*$/, "")]);
+        var merged = mergeConf(cur, [r[1].replace(/\0[\s\S]*$/, "")]).map(upgradePasswdLine);
         writeConfig(merged.join("\n"), t("cw_save_title"), true);
     }).catch(function(e) {
         toast(e.message || String(e), "err")
