@@ -25,7 +25,11 @@ permissions:
   contents: write
 
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
+
   release:
+    needs: security
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
@@ -54,6 +58,7 @@ jobs:
 
       - name: Build release firmware images
         id: build
+        shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_NOTES: ${{ inputs.notes }}

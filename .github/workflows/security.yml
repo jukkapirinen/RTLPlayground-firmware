@@ -1,0 +1,58 @@
+name: Security & Repo Hygiene
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scan
+        run: |
+          GITLEAKS_VER="8.24.2"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks git --redact --verbose .
+
+      - name: Reject tracked vendor firmware blobs or flash dumps
+        run: |
+          set -euo pipefail
+          BAD=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            SZ=$(stat -c%s "$f")
+            if [[ "$f" == stock_fw/* ]] || (( SZ >= 65536 )); then
+              echo "::error file=${f}::Tracked binary looks like a vendor firmware blob or flash dump (${SZ} bytes)"
+              BAD=1
+            fi
+          done < <(git ls-files '*.bin' '*.rom' '*.img')
+          exit "$BAD"
+
+      - name: Reject plaintext passwd lines in tracked config files
+        run: |
+          set -euo pipefail
+          BAD=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if grep -En '^[[:space:]]*passwd[[:space:]]+' "$f" | grep -Ev '^[0-9]+:[[:space:]]*passwd[[:space:]]+blake3[[:space:]]+([1-9]|[1-5][0-9]|6[0-4])[[:space:]]+[0-9a-fA-F]{8}[[:space:]]+[0-9a-fA-F]{32}[[:space:]]*$'; then
+              echo "::error file=${f}::Plaintext passwd line found in tracked config file (use 'passwd blake3 ...')"
+              BAD=1
+            fi
+          done < <(git ls-files 'config*.txt')
+          exit "$BAD"
+
+      - name: Validate Web UI JavaScript syntax and minifier
+        run: |
+          node --check html/app.js
+          python3 tools/rjsmin.py < html/app.js > /dev/null
