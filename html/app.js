@@ -5793,7 +5793,7 @@ function fwRenderRelSel() {
     sel.innerHTML = "";
     if (!list.length) {
         sel.appendChild(h("option", { value: "", text: "No matching releases" }));
-        sel.disabled = true; $("fwdl").disabled = true; notes.textContent = "";
+        sel.disabled = true; $("fwdl").disabled = true; $("fwdl").classList.remove("pri"); notes.textContent = "";
         return;
     }
     var lim = (!fwRelShowAll && list.length > 5) ? 5 : list.length;
@@ -5806,8 +5806,55 @@ function fwRenderRelSel() {
     }
     if (lim < list.length)
         sel.appendChild(h("option", { value: "ALL", text: "Show all (" + list.length + ")..." }));
-    sel.disabled = false; $("fwdl").disabled = false;
+    sel.disabled = false; $("fwdl").disabled = false; $("fwdl").classList.add("pri");
     fwShowRelMeta(list[0]);
+}
+function fwScanPseImages(u) {
+    var out = [];
+    for (var off = 0; off + 20 <= u.length; off++) {
+        if (u[off] !== 0x00 || u[off + 1] !== 0x00 || u[off + 2] !== 0x39 || u[off + 3] !== 0x82 ||
+            u[off + 14] !== 0x00 || u[off + 15] !== 0x00) continue;
+        var cid = u[off + 4] | (u[off + 5] << 8);
+        var len = 20 +
+            (u[off + 6] | (u[off + 7] << 8)) +
+            (u[off + 8] | (u[off + 9] << 8)) +
+            (u[off + 10] | (u[off + 11] << 8)) +
+            (u[off + 12] | (u[off + 13] << 8));
+        if (len <= 20 || len > 32768 || (len & 3) || off + len > u.length) continue;
+        var sum = 0;
+        for (var j = 0; j < len; j += 4) {
+            sum = (sum + ((u[off + j] | (u[off + j + 1] << 8) | (u[off + j + 2] << 16) | (u[off + j + 3] << 24)) >>> 0)) >>> 0;
+        }
+        if (sum !== 0) continue;
+        var label = cid === 0x000f ? "RTL8238B" : cid === 0x000b ? "RTL8238C" : ("0x" + cid.toString(16));
+        out.push({ chip: label, len: len, bytes: u.slice(off, off + len) });
+        off += len - 1;
+    }
+    return out;
+}
+function fwUploadPseBytes(bytes, label, onDone) {
+    var form = new FormData();
+    form.append("uploadedfile", new Blob([bytes], { type: "application/octet-stream" }), "pse_image.bin");
+    return fetch("/poe_pse", { method: "POST", body: form }).then(function(r) {
+        return r.text().then(function(txt) {
+            if (!r.ok) throw new Error(txt.trim() || ("HTTP " + r.status));
+            toast("Uploaded " + label + " (" + bytes.length + " B) to 0x1F0000", "ok");
+            return poeFetch();
+        });
+    }).then(function() {
+        if (onDone) onDone();
+    }).catch(function(e) {
+        toast("PSE upload failed: " + (e.message || e), "err");
+    });
+}
+function fwHasEmbeddedPse(u) {
+    return u.length >= 0x60010 &&
+        u[0x60000] === 0x00 && u[0x60001] === 0x00 &&
+        u[0x60002] === 0x39 && u[0x60003] === 0x82 &&
+        u[0x6000e] === 0x00 && u[0x6000f] === 0x00;
+}
+function fwNeedsPseStash(hasPse) {
+    return !!(S.poe && !S.poe.hw && S.poe.stashed === false && !hasPse);
 }
 function fwValidateBuf(buf, name, expSha256) {
     var u = new Uint8Array(buf),
@@ -5834,13 +5881,78 @@ function fwValidateBuf(buf, name, expSha256) {
             return b3Hex(new Uint8Array(h), 32) === expSha256.toLowerCase();
         })
         : Promise.resolve(true);
-    return p.then(function(shaOk) {
-        if (!shaOk) {
+    var poeP = (!S.poe && !S.poeNone) ? poeFetch().catch(function() {}) : Promise.resolve();
+    return Promise.all([p, poeP]).then(function(res) {
+        if (!res[0]) {
             info.innerHTML = '<span style="color:var(--bad)">\u2715 SHA-256 mismatch</span>';
+            return false;
+        }
+        var hasPse = fwHasEmbeddedPse(u);
+        if (!S.poe && !S.poeNone && !hasPse) {
+            fwBuf = null;
+            $("fwup").disabled = true;
+            info.innerHTML = '<span style="color:var(--bad)">\u2715 Could not verify PoE status (/poe.json failed) \u2014 please retry.</span>';
+            return false;
+        }
+        if (fwNeedsPseStash(hasPse)) {
+            fwBuf = null;
+            $("fwup").disabled = true;
+            info.innerHTML = '<span style="color:var(--bad)">\u2715 Update blocked: RTL8238 PSE firmware is not stashed at 0x1F0000. Run <code>poe stash</code> or upload a PSE/stock .bin before flashing.</span>' +
+                '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+                '<button class="ctl pri" id="fwstash" type="button">Stash PSE now</button>' +
+                '<button class="ctl" id="fwpsebtn" type="button">Upload PSE / stock .bin</button>' +
+                '<input type="file" id="fwpsefile" accept=".bin" style="display:none">' +
+                '<span id="fwpsepick"></span></div>';
+            var recheck = function() {
+                if (S.poe && S.poe.stashed) fwValidateBuf(buf, name, expSha256);
+            };
+            $("fwstash").onclick = function() {
+                var btn = this;
+                btn.disabled = true;
+                btn.textContent = "Stashing...";
+                postCmd("poe stash").then(function() {
+                    return poeFetch();
+                }).then(function() {
+                    if (S.poe && S.poe.stashed) {
+                        recheck();
+                    } else {
+                        btn.disabled = false;
+                        btn.textContent = "Stash PSE now";
+                        toast("PSE image still not stashed \u2014 check System \u2192 Console (e.g. poe stash rtl8238b|rtl8238c) or upload PSE .bin", "err");
+                    }
+                }).catch(function() {
+                    btn.disabled = false;
+                    btn.textContent = "Stash PSE now";
+                });
+            };
+            $("fwpsebtn").onclick = function() { $("fwpsefile").click(); };
+            $("fwpsefile").onchange = function() {
+                var f = this.files[0];
+                if (!f) return;
+                f.arrayBuffer().then(function(ab) {
+                    var imgs = fwScanPseImages(new Uint8Array(ab));
+                    var pick = $("fwpsepick");
+                    pick.innerHTML = "";
+                    if (!imgs.length) {
+                        toast("No valid RTL8238B/C PSE image found in " + f.name, "err");
+                        return;
+                    }
+                    if (imgs.length === 1) {
+                        fwUploadPseBytes(imgs[0].bytes, imgs[0].chip, recheck);
+                        return;
+                    }
+                    imgs.forEach(function(im) {
+                        var b = h("button", { class: "ctl pri", type: "button", style: "margin-right:6px", text: "Upload " + im.chip + " (" + im.len + " B)" });
+                        b.onclick = function() { fwUploadPseBytes(im.bytes, im.chip, recheck); };
+                        pick.appendChild(b);
+                    });
+                });
+            };
             return false;
         }
         var blob = new Blob([u], { type: "application/octet-stream" });
         blob.name = name || "firmware.bin";
+        blob.hasPse = hasPse;
         fwBuf = blob;
         fwOther = !fwForThisSwitch(u);
         info.innerHTML = '<span style="color:var(--ok)">\u2713 ' + esc(t("fw_valid")) + " (" + esc(blob.name) + ")</span>" +
@@ -5848,6 +5960,7 @@ function fwValidateBuf(buf, name, expSha256) {
                 m: S.info.hw_ver
             })) + "</span>" : "");
         $("fwup").disabled = false;
+        $("fwdl").classList.remove("pri");
         return true;
     });
 }
@@ -5940,6 +6053,11 @@ $("fwfile").addEventListener("change", function() {
 });
 $("fwup").addEventListener("click", function() {
     if (!fwBuf) return;
+    if (fwNeedsPseStash(fwBuf.hasPse)) {
+        $("fwup").disabled = true;
+        toast("Update blocked: run 'poe stash' first to preserve RTL8238 PSE firmware", "err");
+        return;
+    }
     confirmModal(t("fw_q"), (fwOther ? t("fw_other", {
         m: S.info.hw_ver
     }) + " " : "") + t("fw_d"), function() {

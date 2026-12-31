@@ -70,6 +70,7 @@ __xdata uint16_t content_length;
 __xdata uint16_t bindex; // Current index into the boundary
 __xdata uint8_t verify_crc;
 __xdata uint32_t max_upload;
+__xdata uint32_t upload_end;
 __xdata uint16_t short_parsed;
 
 #define POSTBODY_CMD	1
@@ -401,16 +402,39 @@ uint8_t stream_upload(void)
 		// Have we reached the end of the part?
 		if (!boundary[bindex]) {
 			s->tstate = TSTATE_NONE;
-			if (uptr + write_len > (uint32_t)FIRMWARE_UPLOAD_START * 2)
+			if (uptr + write_len > upload_end)
 				goto past_area;
 			dbg_string("len 2: "); dbg_short(write_len); dbg_char(' ');
 			if (write_len) {
+				if (uptr % FLASH_SECTOR_SIZE == 0) {
+					flash_region.addr = uptr;
+					flash_sector_erase();
+				}
 				flash_region.addr = uptr;
 				flash_region.len = write_len;
 				flash_write_bytes(flash_buf);
 				uptr += write_len;
 				write_len = 0;
 			}
+#ifdef POE_CHIP_RTL8238
+			if (verify_crc == 2) {
+				set_sys_led_state(SYS_LED_ON);
+				if (poe_pse_verify_upper()) {
+					print_string("PoE: PSE image uploaded to 0x1f0000, verified OK\n");
+					slen = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Length: 34\r\n"
+						"Content-Type: text/plain\r\n\r\n"
+						"OK: PSE image stashed at 0x1f0000\n");
+				} else {
+					print_string("PoE: uploaded PSE image invalid, cleared\n");
+					slen = strtox(outbuf, "HTTP/1.1 400 Bad Request\r\nContent-Length: 31\r\n"
+						"Content-Type: text/plain\r\n\r\n"
+						"NO: invalid PSE image, cleared\n");
+				}
+				if (upload_settings.bptr >= upload_settings.plen)
+					return 0;
+				return 1;
+			}
+#endif
 			if (verify_crc) {
 				dbg_string("CRC16: "); dbg_short(crc_final); dbg_char('\n');
 				// Both bodies are 33 bytes; Content-Length lets the
@@ -431,7 +455,7 @@ uint8_t stream_upload(void)
 				}
 			}
 			// Make sure there is a 0 at the end of the uploaded data
-			if (uptr < (uint32_t)FIRMWARE_UPLOAD_START * 2) {
+			if (uptr < upload_end) {
 				flash_buf[0] = 0;
 				flash_region.addr = uptr;
 				flash_region.len = 1;
@@ -462,7 +486,7 @@ uint8_t stream_upload(void)
 				 * else bounds uptr: a body whose closing boundary never arrives
 				 * keeps writing, and on a flash exactly this size the address
 				 * wraps onto the running image at zero. */
-				if (uptr >= (uint32_t)FIRMWARE_UPLOAD_START * 2) {
+				if (uptr >= upload_end) {
 past_area:
 					print_string("Upload runs past the image area! Aborting.\n");
 					slen = strtox(outbuf, "HTTP/1.1 400 Bad Request\r\nContent-Length: 30\r\n"
@@ -752,9 +776,28 @@ void handle_post(uint16_t body_off)
 			print_string("Firmware upload started.");
 			config_upload = 0;
 			uptr = FIRMWARE_UPLOAD_START;
+			upload_end = (uint32_t)FIRMWARE_UPLOAD_START * 2;
 			verify_crc = 1;
 			max_upload = 1024576;
 			pre_acc = 0;
+#ifdef POE_CHIP_RTL8238
+		} else if (is_word(request_path, "poe_pse")) {
+			if (!authenticated) {
+				send_unauthorized();
+				return;
+			}
+			if (!poe_pse_can_upload()) {
+				send_bad_request();
+				return;
+			}
+			print_string("PSE image upload started.\n");
+			config_upload = 0;
+			uptr = POE_PSE_UPPER_ADDR;
+			upload_end = POE_PSE_UPPER_ADDR + POE_PSE_MAX;
+			verify_crc = 2;
+			max_upload = 40960;
+			pre_acc = 0;
+#endif
 		} else if (is_word(request_path, "config")) {
 			if (!authenticated) {
 				send_unauthorized();
@@ -773,7 +816,11 @@ void handle_post(uint16_t body_off)
 		dbg_string("Multipart request\n");
 	}
 
-	if (s->tstate == TSTATE_MULTIPART || is_word(request_path, "upload") || is_word(request_path, "config")) {
+	if (s->tstate == TSTATE_MULTIPART || is_word(request_path, "upload")
+#ifdef POE_CHIP_RTL8238
+	    || is_word(request_path, "poe_pse")
+#endif
+	    || is_word(request_path, "config")) {
 		dbg_string("POST upload/config request\n");
 		if (!authenticated) {
 			send_unauthorized();

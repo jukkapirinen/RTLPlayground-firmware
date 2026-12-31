@@ -93,6 +93,7 @@ def init_poe_state(mode):
         state["poe"] = {
             "up": True,
             "budget": 150,
+            "stashed": False,
             "ports": [
                 {"port": 1, "admin": True,  "on": True,  "class": 4,   "v2": 106, "ma": 240, "e": 180000, "wd": 0,  "wdm": 0},
                 {"port": 2, "admin": True,  "on": False, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0,  "wdm": 0},
@@ -298,7 +299,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "text/html",
             )
 
-        if path in ("/upload", "/config"):
+        if path in ("/upload", "/config", "/poe_pse"):
             if self.headers.get_content_type() != "multipart/form-data":
                 return self._send(400, b"Expected multipart/form-data\n")
 
@@ -317,6 +318,17 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._send(
                     400, b"No application/octet-stream part\n"
                 )
+            if path == "/poe_pse":
+                if state["poe_mode"] != "rtl8238" or state["poe"] is None:
+                    return self._send(400, b"NO: not an RTL8238 PoE switch\n")
+                if (len(file_data) <= 20 or len(file_data) > 32768 or (len(file_data) & 3)
+                        or file_data[0:4] != b"\x00\x00\x39\x82" or file_data[14:16] != b"\x00\x00"):
+                    return self._send(400, b"NO: invalid PSE image, cleared\n")
+                s32 = sum(int.from_bytes(file_data[i:i+4], "little") for i in range(0, len(file_data), 4)) & 0xffffffff
+                if s32 != 0:
+                    return self._send(400, b"NO: invalid PSE image, cleared\n")
+                state["poe"]["stashed"] = True
+                return self._send(200, b"OK: PSE image stashed at 0x1f0000\n")
 
             if path == "/config":
                 uploaded_config = file_data
@@ -417,7 +429,14 @@ class Handler(SimpleHTTPRequestHandler):
         if len(pieces) >= 2 and pieces[1] == "info":
             if state["poe_mode"] == "hs104":
                 return f"PoE: HS104 ready, budget {poe['budget']}W, LED MCU 0x4d ok".encode("utf-8")
-            return f"PoE: image accepted, host poll off (budget {poe['budget']}W)".encode("utf-8")
+            slot = "8028B(RTL8238C)" if poe.get("stashed") else "none"
+            return f"PoE: image accepted, host poll off (budget {poe['budget']}W)\nflash slots: 0x060000=none, 0x1f0000={slot}".encode("utf-8")
+        if len(pieces) >= 2 and pieces[1] == "stash" and state["poe_mode"] == "rtl8238":
+            if len(pieces) >= 3 and pieces[2] == "clear":
+                poe["stashed"] = False
+                return b"PoE: cleared upper PSE slot 0x1f0000"
+            poe["stashed"] = True
+            return b"PoE: stashed 8028 B (RTL8238C) from 0x0f8333 to 0x1f0000, verified OK"
         if len(pieces) >= 3 and pieces[1] == "budget":
             w = int(pieces[2])
             if 1 <= w <= 999:
@@ -944,6 +963,19 @@ class Handler(SimpleHTTPRequestHandler):
                 "hw_ver":"POEPlus S604GTP-2SX-SL",
                 "flash_size":"2 MB",
                 "pcb_ver":"RTL_4GT_2S__V1_04"
+            }
+        if state["poe_mode"] == "rtl8238":
+            return {
+                "ip_address":"192.168.10.247",
+                "ip_gateway":"192.168.10.1",
+                "ip_netmask":"255.255.255.0",
+                "ip_source":"static",
+                "mac_address":"02:00:00:00:08:01",
+                "sw_ver":"0.1-sim",
+                "uptime":f"0x{int(time.time()) - started:08x}",
+                "hw_ver":"keepLiNK KP-9000-9XHPML-X",
+                "flash_size":"2 MB",
+                "pcb_ver":"2M_PCB51_ML_V1_2"
             }
         return {
             "ip_address":"192.168.10.247",
