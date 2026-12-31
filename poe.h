@@ -61,10 +61,21 @@ enum {
 	POE_WD_RX   = 1,	// power-cycle when powered and no RX packets arrive (includes link down)
 };
 
+/* Shared watchdog configuration/state implemented in poe_wd.c (BANK4, __xdata). */
+extern __xdata uint8_t poe_wd_min[8];	// timeout per port in minutes (0 = off)
+extern __xdata uint8_t poe_wd_mode;	// bitmask: 0 = link, 1 = rx
+
 /* Watchdog for one port (0-based): power-cycle it when it delivers power
  * but has had no link (POE_WD_LINK) or no RX frames (POE_WD_RX) for `minutes`
  * (1..40), 0 = off. */
-void poe_wd_set(uint8_t port_num, uint8_t minutes, uint8_t mode) __banked;
+void poe_wd_set(uint8_t port_num, __xdata uint8_t minutes, __xdata uint8_t mode) __banked;
+
+/* Driver hooks into shared poe_wd.c state machine.
+ * poe_wd_sample() reads the existing xdata globals poe_port_num & poe_st_on
+ * so zero direct-RAM parameter slots are allocated. */
+void poe_wd_reset_pending(void) __banked;
+uint8_t poe_wd_rearm_tick(void) __banked;
+uint8_t poe_wd_sample(void) __banked;
 
 /* Runtime PoE power budget override in watts (1..999). */
 void poe_budget_set(uint16_t watts) __banked;

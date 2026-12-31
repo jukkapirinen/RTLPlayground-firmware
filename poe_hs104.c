@@ -32,7 +32,6 @@
 #include "rtl837x_common.h"
 #include "rtl837x_sfr.h"
 #include "rtl837x_regs.h"
-#include "rtl837x_port.h"
 #include "machine.h"
 #include "poe.h"
 
@@ -65,8 +64,6 @@ extern __code const struct machine machine;
 #define HS104_PORT_BIT(ch)	((uint8_t)(0x08 >> (ch)))
 
 #define POE_SAMPLE_SECS		10
-#define POE_WD_MAX_MIN		40	// 40 min * 6 samples/min fits uint8_t
-#define POE_WD_OFF_SECS		3
 
 /* Interface globals (poe.h) */
 __xdata uint8_t  poe_port_num;
@@ -90,15 +87,6 @@ static __xdata uint8_t  hs_led_ok;	// 1 if STC8 LED MCU ACKed last write
 static __xdata uint8_t  hs_secs;
 static __xdata uint8_t  hs_v2;		// last port voltage in 0.5 V units
 static __xdata uint32_t hs_energy[8];	// per port, in units of mW x 10 s
-static __xdata uint8_t  hs_wd_min[8];	// watchdog threshold per port (minutes)
-static __xdata uint8_t  hs_wd_mode;	// bitmask: 0 = link, 1 = rx (no RX packets)
-static __xdata uint8_t  hs_wd_rx_init;	// bitmask: 1 once hs_wd_rx_prev[n] is valid
-static __xdata uint32_t hs_wd_rx_prev[8]; // last sampled RX packet count (low 32 bits)
-static __xdata uint32_t hs_rx_cur;
-static __xdata uint8_t  hs_wd_cnt[8];	// samples powered without link/RX
-static __xdata uint8_t  hs_wd_pending;	// ports turned off by watchdog awaiting re-enable
-static __xdata uint8_t  hs_wd_wait;	// seconds since watchdog disabled them
-static __xdata int8_t   hs_lport;
 static __xdata uint8_t  hs_devid[2];	// last read DEVID for addr0 / addr1
 
 /* I2C & formatting scratch */
@@ -410,8 +398,7 @@ void poe_hold(void) __banked
 	}
 	hs_prev_on = 0;
 	hs_secs = 0;
-	hs_wd_pending = 0;
-	hs_wd_wait = 0;
+	poe_wd_reset_pending();
 	hs_led_last = 0xff;
 	hs_led_ok = 0;
 	if (hs104_probe()) {
@@ -738,14 +725,14 @@ void poe_tick(void) __banked
 	if (machine.poe.chip != POE_HS104 || !hs_up || !hs_live)
 		return;
 
-	if (hs_wd_pending && ++hs_wd_wait >= POE_WD_OFF_SECS) {
+	hs_c = poe_wd_rearm_tick();
+	if (hs_c) {
 		for (hs_n = 0; hs_n < machine.poe.n_ports; hs_n++) {
-			if (((hs_wd_pending & hs_admin) >> hs_n) & 1) {
+			if (((hs_c & hs_admin) >> hs_n) & 1) {
 				hs_set = 1;
 				port_admin_hw();
 			}
 		}
-		hs_wd_pending = 0;
 	}
 
 	hs_secs++;
@@ -785,71 +772,16 @@ void poe_tick(void) __banked
 			print_string(" power off\n");
 		}
 
-		/* Watchdog: powered without Ethernet link (POE_WD_LINK) or without RX
-		 * packets (POE_WD_RX, which also covers link-down) for hs_wd_min minutes */
-		hs_lport = phys_to_log_port(poe_port_num + 1);
-		if (hs_wd_min[poe_port_num] && poe_st_on && hs_lport >= 0) {
-			uint8_t wd_ok = 0;
-			reg_read_m(RTL837X_REG_LINKS_STS);
-			if ((sfr_data[(hs_lport >> 3) + 1] >> (hs_lport & 7)) & 1) {
-				if (hs_wd_mode & hs_c) {
-					STAT_GET(STAT_COUNTER_RX_PKTS, hs_lport);
-					reg_read_m(RTL837X_STAT_V_LOW);
-					hs_rx_cur = ((uint32_t)sfr_data[0] << 24)
-						  | ((uint32_t)sfr_data[1] << 16)
-						  | ((uint32_t)sfr_data[2] << 8)
-						  | sfr_data[3];
-					if (!(hs_wd_rx_init & hs_c) || hs_rx_cur != hs_wd_rx_prev[poe_port_num]) {
-						hs_wd_rx_prev[poe_port_num] = hs_rx_cur;
-						hs_wd_rx_init |= hs_c;
-						wd_ok = 1;
-					}
-				} else {
-					wd_ok = 1;
-				}
-			} else {
-				hs_wd_rx_init &= (uint8_t)~hs_c;
-			}
-			if (wd_ok) {
-				hs_wd_cnt[poe_port_num] = 0;
-			} else if (++hs_wd_cnt[poe_port_num] >= (uint8_t)(hs_wd_min[poe_port_num] * 6)) {
-				hs_wd_cnt[poe_port_num] = 0;
-				hs_wd_rx_init &= (uint8_t)~hs_c;
-				print_string("PoE: port ");
-				itoa(poe_port_num + 1);
-				print_string((hs_wd_mode & hs_c)
-					     ? " watchdog: no rx, power-cycling\n"
-					     : " watchdog: no link, power-cycling\n");
-				hs_n = poe_port_num;
-				hs_set = 0;
-				port_admin_hw();
-				hs_wd_pending |= hs_c;
-				hs_wd_wait = 0;
-				if (poe_port_num < 4)
-					hs_mask &= (uint8_t)~hs_bit;
-			}
-		} else {
-			hs_wd_cnt[poe_port_num] = 0;
-			hs_wd_rx_init &= (uint8_t)~hs_c;
+		if (poe_wd_sample()) {
+			hs_n = poe_port_num;
+			hs_set = 0;
+			port_admin_hw();
+			if (poe_port_num < 4)
+				hs_mask &= (uint8_t)~hs_bit;
 		}
 	}
 
 	hs104_leds_sync(hs_mask);
-}
-
-void poe_wd_set(uint8_t port_num, uint8_t minutes, uint8_t mode) __banked
-{
-	if (port_num >= machine.poe.n_ports)
-		return;
-	if (minutes > POE_WD_MAX_MIN)
-		minutes = POE_WD_MAX_MIN;
-	hs_wd_min[port_num] = minutes;
-	hs_wd_cnt[port_num] = 0;
-	hs_wd_rx_init &= (uint8_t)~(1 << port_num);
-	if (mode == POE_WD_RX && minutes)
-		hs_wd_mode |= (uint8_t)(1 << port_num);
-	else
-		hs_wd_mode &= (uint8_t)~(1 << port_num);
 }
 
 /* Decimal output of hs_calc into the HTTP buffer. */
@@ -903,9 +835,9 @@ void send_poe(void) __banked
 		str_code_to_html(",\"e\":");
 		hs_calc = hs_energy[poe_port_num]; out_dec();
 		str_code_to_html(",\"wd\":");
-		hs_calc = hs_wd_min[poe_port_num]; out_dec();
+		hs_calc = poe_wd_min[poe_port_num]; out_dec();
 		str_code_to_html(",\"wdm\":");
-		char_to_html(((hs_wd_mode >> poe_port_num) & 1) ? '1' : '0');
+		char_to_html(((poe_wd_mode >> poe_port_num) & 1) ? '1' : '0');
 		char_to_html('}');
 	}
 	str_code_to_html("]}");

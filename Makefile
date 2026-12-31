@@ -261,7 +261,8 @@ SRCS += \
 	rtl837x_trap.c \
 	rtl837x_stp_cli.c \
 	poe_rtl8238.c \
-	poe_hs104.c
+	poe_hs104.c \
+	poe_wd.c
 SRCS += \
 	httpd/httpd.c \
 	httpd/page_impl.c \
