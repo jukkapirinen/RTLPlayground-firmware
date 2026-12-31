@@ -15,6 +15,7 @@
 
 #include "rtl837x_common.h"
 #include "rtl837x_regs.h"
+#include "rtl837x_port.h"
 #include "machine.h"
 #include "poe.h"
 #include <test/support.h>
@@ -372,7 +373,7 @@ int main(void)
 	hs_regs[0x01] = 0x08; /* Port 1 powered */
 	sim_set_be16(0x04, 200u);
 	hs_regs[0x0d] = 4;
-	poe_wd_set(0, 1); /* 1 minute = 6 samples of 10s */
+	poe_wd_set(0, 1, POE_WD_LINK); /* 1 minute = 6 samples of 10s */
 	/* Link UP on logical port 4 -> sfr_data[1] bit 4 -> RTL837X_REG_LINKS_STS bit 20 (byte 1 = bits 23:16) */
 	hw_reg_set(RTL837X_REG_LINKS_STS, 1u << (16 + 4));
 	tick_seconds(80); /* 8 samples > 6, must NOT power-cycle while link is up */
@@ -387,7 +388,32 @@ int main(void)
 	/* 3 seconds later, watchdog automatically restores port 1 */
 	tick_seconds(3);
 	CHECK(hs_regs[0x14] == 0x0f, "watchdog automatically re-enabled port 1 after 3 s");
-	poe_wd_set(0, 0); /* disable watchdog */
+
+	/* ---- Test 13b: RX-traffic watchdog (link UP, zero RX packets) ---- */
+	printf("[test 13b] RX-traffic watchdog on port 1 (link UP, frozen RX counter)\n");
+	tick_seconds(7); /* align hs_secs back to 0 after Test 13's 3 s restore */
+	hs_regs[0x01] = 0x08; /* PD powered back up on port 1 */
+	poe_wd_set(0, 1, POE_WD_RX); /* 1 minute = 6 samples of 10s in RX mode */
+	hw_reg_set(RTL837X_REG_LINKS_STS, 1u << (16 + 4));
+	/* Verify /poe.json reports wd:1 and wdm:1 */
+	slen = 0; outbuf[0] = 0;
+	send_poe();
+	CHECK(strstr((char *)outbuf, "\"port\":1") != NULL && strstr((char *)outbuf, "\"wd\":1,\"wdm\":1") != NULL,
+	      "/poe.json reports wd:1 and wdm:1 for RX mode");
+	/* While RX packet counter increments every sample, port must NOT power-cycle */
+	for (uint64_t pkt = 100; pkt < 108; pkt++) {
+		hw_counter_set(4, STAT_COUNTER_RX_PKTS, pkt);
+		tick_seconds(10);
+	}
+	CHECK(hs_regs[0x14] == 0x0f, "RX watchdog does NOT power-cycle while RX packets increase");
+	/* Now freeze RX counter with link still UP: after 6 samples (1 min) it must power-cycle */
+	out_reset();
+	tick_seconds(60);
+	CHECK(hs_regs[0x14] == 0x07, "RX watchdog cuts port 1 after 1 min of 0 RX packets (even with link UP)");
+	CHECK(strstr(out_buf, "port 1 watchdog: no rx, power-cycling") != NULL, "RX watchdog logged no rx power-cycle");
+	tick_seconds(3);
+	CHECK(hs_regs[0x14] == 0x0f, "RX watchdog automatically re-enabled port 1 after 3 s");
+	poe_wd_set(0, 0, POE_WD_LINK); /* disable watchdog */
 
 	/* ---- Test 14: Console `poe status`, `poe info`, `poe load` & PROTOCOL preservation ---- */
 	printf("[test 14] console commands (`poe status`, `poe info`, `poe load`) & PROTOCOL intact\n");

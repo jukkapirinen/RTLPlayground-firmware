@@ -55,9 +55,16 @@ void poe_apply(void) __banked;
 /* Power-cycle one port (0-based): off, ~2 s, on. */
 void poe_port_reset(uint8_t port_num) __banked;
 
-/* Link watchdog for one port (0-based): power-cycle it when it delivers power
- * but has had no link for `minutes` (1..40), 0 = off. */
-void poe_wd_set(uint8_t port_num, uint8_t minutes) __banked;
+/* Watchdog modes for poe_wd_set(). */
+enum {
+	POE_WD_LINK = 0,	// power-cycle when powered and Ethernet link is down
+	POE_WD_RX   = 1,	// power-cycle when powered and no RX packets arrive (includes link down)
+};
+
+/* Watchdog for one port (0-based): power-cycle it when it delivers power
+ * but has had no link (POE_WD_LINK) or no RX frames (POE_WD_RX) for `minutes`
+ * (1..40), 0 = off. */
+void poe_wd_set(uint8_t port_num, uint8_t minutes, uint8_t mode) __banked;
 
 /* Runtime PoE power budget override in watts (1..999). */
 void poe_budget_set(uint16_t watts) __banked;

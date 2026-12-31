@@ -82,10 +82,10 @@ def init_poe_state(mode):
             "hw": True,
             "budget": 65,
             "ports": [
-                {"port": 1, "admin": True,  "on": True,  "proto": 0, "class": 8,   "v2": 107, "ma": 560, "e": 320000, "wd": 0},
-                {"port": 2, "admin": True,  "on": True,  "proto": 2, "class": 4,   "v2": 107, "ma": 190, "e": 115000, "wd": 5},
-                {"port": 3, "admin": True,  "on": False, "proto": 2, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
-                {"port": 4, "admin": False, "on": False, "proto": 2, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
+                {"port": 1, "admin": True,  "on": True,  "proto": 0, "class": 8,   "v2": 107, "ma": 560, "e": 320000, "wd": 0, "wdm": 0},
+                {"port": 2, "admin": True,  "on": True,  "proto": 2, "class": 4,   "v2": 107, "ma": 190, "e": 115000, "wd": 5, "wdm": 1},
+                {"port": 3, "admin": True,  "on": False, "proto": 2, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0, "wdm": 0},
+                {"port": 4, "admin": False, "on": False, "proto": 2, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0, "wdm": 0},
             ],
         }
     elif mode == "rtl8238":
@@ -93,10 +93,10 @@ def init_poe_state(mode):
             "up": True,
             "budget": 150,
             "ports": [
-                {"port": 1, "admin": True,  "on": True,  "class": 4,   "v2": 106, "ma": 240, "e": 180000, "wd": 0},
-                {"port": 2, "admin": True,  "on": False, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
-                {"port": 3, "admin": True,  "on": True,  "class": 2,   "v2": 106, "ma": 95,  "e": 72000,  "wd": 10},
-                {"port": 4, "admin": False, "on": False, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0},
+                {"port": 1, "admin": True,  "on": True,  "class": 4,   "v2": 106, "ma": 240, "e": 180000, "wd": 0,  "wdm": 0},
+                {"port": 2, "admin": True,  "on": False, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0,  "wdm": 0},
+                {"port": 3, "admin": True,  "on": True,  "class": 2,   "v2": 106, "ma": 95,  "e": 72000,  "wd": 10, "wdm": 1},
+                {"port": 4, "admin": False, "on": False, "class": 255, "v2": 0,   "ma": 0,   "e": 0,      "wd": 0,  "wdm": 0},
             ],
         }
     else:
@@ -449,7 +449,12 @@ class Handler(SimpleHTTPRequestHandler):
         if len(pieces) >= 4 and pieces[1] == "watchdog":
             idx = int(pieces[2]) - 1
             if 0 <= idx < len(poe["ports"]):
-                poe["ports"][idx]["wd"] = 0 if pieces[3] == "off" else max(0, min(40, int(pieces[3])))
+                if pieces[3] == "off":
+                    poe["ports"][idx]["wd"] = 0
+                    poe["ports"][idx]["wdm"] = 0
+                else:
+                    poe["ports"][idx]["wd"] = max(0, min(40, int(pieces[3])))
+                    poe["ports"][idx]["wdm"] = 1 if (len(pieces) >= 5 and pieces[4] == "rx") else 0
                 return None
         if len(pieces) >= 3 and pieces[1] == "global":
             on = pieces[2] == "on"
@@ -461,7 +466,7 @@ class Handler(SimpleHTTPRequestHandler):
                     p["ma"] = 0
                     p["class"] = 255
             return (b"PoE: all ports enabled" if on else b"PoE: all ports disabled")
-        return b"usage: poe status | info | load | budget <1-999> | port <1-8> <on|off|reset> | proto <1-8> <bt|hipoe|at|af> | watchdog <1-8> <min|off> | global <on|off>"
+        return b"usage: poe status | info | load | budget <1-999> | port <1-8> <on|off|reset> | proto <1-8> <bt|hipoe|at|af> | watchdog <1-8> <min|off> [link|rx] | global <on|off>"
 
     def remove_vlan(self, id):
         global state

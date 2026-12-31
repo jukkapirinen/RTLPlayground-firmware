@@ -1963,14 +1963,22 @@ void cmd_parser(void) __banked
 			} else if (cmd_words_len >= 4 && cmd_compare(1, "watchdog")
 				   && atoi_byte(cmd_words_b[2])
 				   && atoi_results_u8 >= 1 && atoi_results_u8 <= machine.poe.n_ports) {
-				// Power-cycle a powered port without link: poe watchdog <port> <minutes|off>
+				// Power-cycle a powered port without link or RX frames:
+				// poe watchdog <port> <1-40|off> [link|rx]
 				uint8_t wd_port = atoi_results_u8 - 1;
-				if (cmd_compare(3, "off"))
-					poe_wd_set(wd_port, 0);
-				else if (atoi_byte(cmd_words_b[3]) && atoi_results_u8 >= 1 && atoi_results_u8 <= 40)
-					poe_wd_set(wd_port, atoi_results_u8);
-				else
-					print_string("usage: poe watchdog <1-8> <1-40 minutes|off>\n");
+				if (cmd_compare(3, "off")) {
+					poe_wd_set(wd_port, 0, POE_WD_LINK);
+				} else if (atoi_byte(cmd_words_b[3]) && atoi_results_u8 >= 1 && atoi_results_u8 <= 40) {
+					uint8_t wd_min = atoi_results_u8;
+					if (cmd_words_len == 4 || cmd_compare(4, "link"))
+						poe_wd_set(wd_port, wd_min, POE_WD_LINK);
+					else if (cmd_compare(4, "rx"))
+						poe_wd_set(wd_port, wd_min, POE_WD_RX);
+					else
+						print_string("usage: poe watchdog <1-8> <1-40|off> [link|rx]\n");
+				} else {
+					print_string("usage: poe watchdog <1-8> <1-40|off> [link|rx]\n");
+				}
 			} else if (cmd_words_len >= 3 && cmd_compare(1, "global")) {
 				poe_global_set(cmd_compare(2, "on") ? 1 : 0);
 			} else {
@@ -1983,7 +1991,7 @@ void cmd_parser(void) __banked
 #ifdef POE_CHIP_HS104
 					     " | proto <1-8> <bt|hipoe|at|af>"
 #endif
-					     " | watchdog <1-8> <min|off> | global <on|off>\n");
+					     " | watchdog <1-8> <min|off> [link|rx] | global <on|off>\n");
 			}
 #else
 			print_string("PoE not supported on this machine\n");

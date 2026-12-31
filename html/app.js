@@ -73,7 +73,8 @@ var LANG = {
         poe_reset_t: "Power-cycle PoE on port {p}?",
         poe_reset_d: "The connected device loses power for about 2 seconds.",
         poe_wd_off: "WD off",
-        poe_wd_t: "Link watchdog: power-cycle the port when it delivers power but has had no link for this long",
+        poe_wd_t: "PoE watchdog: power-cycle the port when it delivers power but has had no link (Link) or no RX frames (RX) for this long",
+        poe_wdm_t: "Watchdog mode: Link (no Ethernet link) or RX (no RX frames, includes link down)",
         d_txpps: "TX pps",
         d_rxpps: "RX pps",
         d_txbad: "TX bad",
@@ -2505,7 +2506,7 @@ var CONF_CMDS = [
     /^poe\s+port\s+\d\s+(on|off)$/,
     /^poe\s+proto\s+\d\s+(bt|hipoe|at|af)$/,
     /^poe\s+budget\s+\d{1,3}$/,
-    /^poe\s+watchdog\s+\d\s+(off|\d{1,2})$/,
+    /^poe\s+watchdog\s+\d\s+(off|\d{1,2}(\s+(link|rx))?)$/,
 ];
 
 function isConfCmd(line) {
@@ -2904,6 +2905,17 @@ function poeProtoSel(p) {
     return sel;
 }
 
+function poeWdSend(port) {
+    var ws = $("ppoewd" + port), wm = $("ppoewdm" + port);
+    if (!ws) return;
+    if (ws.value === "off") {
+        postCmd("poe watchdog " + port + " off").then(poeFetch).catch(function() {});
+        return;
+    }
+    var m = (wm && wm.value === "rx") ? " rx" : "";
+    postCmd("poe watchdog " + port + " " + ws.value + m).then(poeFetch).catch(function() {});
+}
+
 function poeWdSel(p) {
     var sel = h("select", {
         class: "in",
@@ -2917,7 +2929,28 @@ function poeWdSel(p) {
         }));
     });
     sel.onchange = function() {
-        postCmd("poe watchdog " + p.port + " " + sel.value).then(poeFetch).catch(function() {});
+        var wm = $("ppoewdm" + p.port);
+        if (wm) wm.disabled = (sel.value === "off");
+        poeWdSend(p.port);
+    };
+    return sel;
+}
+
+function poeWdModeSel(p) {
+    var sel = h("select", {
+        class: "in",
+        id: "ppoewdm" + p.port,
+        title: t("poe_wdm_t")
+    });
+    [["link", "Link"], ["rx", "RX"]].forEach(function(pair) {
+        sel.appendChild(h("option", {
+            value: pair[0],
+            text: pair[1]
+        }));
+    });
+    sel.disabled = !p.wd;
+    sel.onchange = function() {
+        poeWdSend(p.port);
     };
     return sel;
 }
@@ -2953,7 +2986,7 @@ function poePortsUi() {
                 }
             })];
             if (p.proto !== undefined) kids.push(poeProtoSel(p));
-            kids.push(poeWdSel(p), h("span", {
+            kids.push(poeWdSel(p), poeWdModeSel(p), h("span", {
                 class: "small mut",
                 id: "ppoew" + p.port
             }));
@@ -2972,6 +3005,11 @@ function poePortsUi() {
                     text: "WD " + p.wd + " min"
                 }));
             ws.value = p.wd ? String(p.wd) : "off";
+        }
+        var wm = $("ppoewdm" + p.port);
+        if (wm && document.activeElement !== wm) {
+            wm.value = p.wdm ? "rx" : "link";
+            wm.disabled = !p.wd;
         }
         var sw = $("ppoesw" + p.port);
         if (sw && document.activeElement !== sw) sw.checked = p.admin;
@@ -5503,7 +5541,7 @@ function mergeConf(base, texts) {
                 conf.push(line);
                 return;
             }
-            if ((m = line.match(/^(poe watchdog \d) (off|\d{1,2})$/))) {
+            if ((m = line.match(/^(poe watchdog \d) (off|\d{1,2})(?:\s+(?:link|rx))?$/))) {
                 drop(new RegExp("^" + m[1] + " "));
                 if (m[2] !== "off") conf.push(line);
                 return;

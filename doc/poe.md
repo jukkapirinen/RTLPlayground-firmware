@@ -236,13 +236,16 @@ Console and `/cmd` commands:
 | `poe port N on\|off` | enable or disable PoE on port N |
 | `poe port N reset` | power-cycle port N |
 | `poe budget <1-999>` | set runtime total PoE power budget in watts |
-| `poe watchdog N <1-40\|off>` | power-cycle port N when it is powered but has had no Ethernet link for that many minutes |
+| `poe watchdog N <1-40\|off> [link\|rx]` | power-cycle port N when it is powered but has had no Ethernet link (`link`, default) or no RX frames (`rx`, includes link-down) for that many minutes |
 | `poe global on\|off` | all ports |
 | `poe load` | force a new upload (power-cycles every powered device) |
 | `poe stash [rtl8238b\|rtl8238c\|clear]` | copy a validated PSE image from `0x060000` (or scan `0x080000–0x1EFFFF`) into preserved upper slot `0x1F0000` on >= 2 MB flash, or clear it |
 | `poe poll on\|off` | periodic host poll of the PSE, off by default |
 
-The web UI shows a PoE box on the dashboard (budget, total power, per-port state) and PoE controls on the Ports page (enable, reset, power budget, and link watchdog). Settings are saved with the configuration as `poe port N off`, `poe budget <W>`, and `poe watchdog N M` lines.
+The web UI shows a PoE box on the dashboard (budget, total power, per-port state) and PoE controls on the Ports page (enable, reset, power budget, and per-port watchdog timeout + `Link`/`RX` mode). Settings are saved with the configuration as `poe port N off`, `poe budget <W>`, and `poe watchdog N M [rx]` lines.
+
+- **`link` mode** (default): power-cycles only when the port is drawing PoE power while its Ethernet link is down. Safe for quiet/idle PoE devices that may not send frames for several minutes.
+- **`rx` mode**: power-cycles when the port is drawing PoE power and receives zero RX frames for the configured interval (which also covers link-down). Useful for active devices like IP cameras or access points that can hang while keeping their Ethernet link up. Works across any VLAN without needing IP/ping reachability from the management VLAN.
 
 ## 7. Troubleshooting
 
