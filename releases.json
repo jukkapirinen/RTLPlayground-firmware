@@ -1,0 +1,36 @@
+{
+  "releases": [
+    {
+      "tag": "v0.1.0-rc.1",
+      "date": "2026-12-31",
+      "notes": "Release v0.1.0-rc.1",
+      "prerelease": true,
+      "assets": [
+        {
+          "machine": "S604GTP_2SX_SL",
+          "pcb": "RTL_4GT_2S__V1_04",
+          "hw_ver": "POEPlus S604GTP-2SX-SL",
+          "file": "fw/v0.1.0-rc.1/S604GTP_2SX_SL.bin",
+          "sha256": "8a46d8a0f7c35cce2f5e39c3059a8ea1aed6398af6dcd94f3a9f596012f3ab1b",
+          "size": 524288
+        },
+        {
+          "machine": "KEEPLINK_KP_9000_9XHPML_X",
+          "pcb": "2M_PCB51_ML_V1_2",
+          "hw_ver": "keepLiNK KP-9000-9XHPML-X",
+          "file": "fw/v0.1.0-rc.1/KEEPLINK_KP_9000_9XHPML_X.bin",
+          "sha256": "420c1c9dc7e6e627e9daf8bcf029eff40b60977a6243c25307161d2b75d00ef1",
+          "size": 524288
+        },
+        {
+          "machine": "HORACO_ZX_AFGW_SWTG218ANS_150",
+          "pcb": "PCB_AFG_SWTG118ANS_V1_2_17459",
+          "hw_ver": "Horaco ZX-AFGW-SWTG218ANS-150",
+          "file": "fw/v0.1.0-rc.1/HORACO_ZX_AFGW_SWTG218ANS_150.bin",
+          "sha256": "1e6b84d1dc65ebdfbafdc14b874b1b374d01f28a50c559c4fdff117a4ae3bf6f",
+          "size": 524288
+        }
+      ]
+    }
+  ]
+}
