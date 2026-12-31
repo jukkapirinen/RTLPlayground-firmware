@@ -385,6 +385,8 @@ var LANG = {
         fw_title: "Firmware update",
         fw_intro: "Upload an RTLPlayground image (512 KiB .bin). The image is staged to flash and CRC-checked; on success the switch reboots itself, re-verifies the image and applies it. The startup configuration is preserved.",
         fw_upload: "Upload",
+        fw_check: "Check releases",
+        fw_dl: "Download",
         fw_checking: "{f}: {n} bytes. Checking...",
         fw_size_err: "size is {n}, expected 524288 (512 KiB)",
         fw_magic_err: "missing bank header / LJMP magic: not a firmware image",
@@ -5699,6 +5701,143 @@ function fwForThisSwitch(u) {
     }
     return false;
 }
+var FW_FEED_DEF = "https://jukkapirinen.github.io/RTLPlayground-firmware/releases.json";
+var fwRelAll = [], fwRelShowAll = false;
+function fwRenderRelSel() {
+    var sel = $("fwsel"), notes = $("fwrnotes"), pre = $("fwpre") && $("fwpre").checked;
+    var list = fwRelAll.filter(function(a) { return pre || !a.pre; });
+    sel.innerHTML = "";
+    if (!list.length) {
+        sel.appendChild(h("option", { value: "", text: "No matching releases" }));
+        sel.disabled = true; $("fwdl").disabled = true; notes.textContent = "";
+        return;
+    }
+    var lim = (!fwRelShowAll && list.length > 5) ? 5 : list.length;
+    for (var i = 0; i < lim; i++) {
+        var a = list[i], idx = fwRelAll.indexOf(a);
+        sel.appendChild(h("option", {
+            value: String(idx),
+            text: a.tag + (a.pre ? " [pre]" : "") + (a.date ? " (" + a.date + ")" : "") + " - " + a.machine
+        }));
+    }
+    if (lim < list.length)
+        sel.appendChild(h("option", { value: "ALL", text: "Show all (" + list.length + ")..." }));
+    sel.disabled = false; $("fwdl").disabled = false;
+    notes.textContent = list[0].notes;
+}
+function fwValidateBuf(buf, name, expSha256) {
+    var u = new Uint8Array(buf),
+        info = $("fwinfo"),
+        msg = null;
+    if (u.length !== 524288) msg = t("fw_size_err", {
+        n: u.length
+    });
+    else if (u[0] !== 0x00 || u[1] !== 0x40 || u[2] !== 0x02) msg = t("fw_magic_err");
+    else {
+        var crc = 0;
+        for (var i = 0; i < u.length; i++) {
+            crc ^= u[i];
+            for (var b = 0; b < 8; b++) crc = (crc & 1) ? ((crc >>> 1) ^ 0xA001) : (crc >>> 1);
+        }
+        if (crc !== 0xB001) msg = t("fw_crc_err");
+    }
+    if (msg) {
+        info.innerHTML = '<span style="color:var(--bad)">\u2715 ' + esc(msg) + "</span>";
+        return Promise.resolve(false);
+    }
+    var p = (expSha256 && window.crypto && crypto.subtle)
+        ? crypto.subtle.digest("SHA-256", buf).then(function(h) {
+            return b3Hex(new Uint8Array(h), 32) === expSha256.toLowerCase();
+        })
+        : Promise.resolve(true);
+    return p.then(function(shaOk) {
+        if (!shaOk) {
+            info.innerHTML = '<span style="color:var(--bad)">\u2715 SHA-256 mismatch</span>';
+            return false;
+        }
+        var blob = new Blob([u], { type: "application/octet-stream" });
+        blob.name = name || "firmware.bin";
+        fwBuf = blob;
+        fwOther = !fwForThisSwitch(u);
+        info.innerHTML = '<span style="color:var(--ok)">\u2713 ' + esc(t("fw_valid")) + " (" + esc(blob.name) + ")</span>" +
+            (fwOther ? '<br><span style="color:var(--warn)">\u26a0 ' + esc(t("fw_other", {
+                m: S.info.hw_ver
+            })) + "</span>" : "");
+        $("fwup").disabled = false;
+        return true;
+    });
+}
+function fwDownloadUrl(url, name, sha256) {
+    fwBuf = null; fwOther = false; $("fwup").disabled = true;
+    $("fwinfo").textContent = "Downloading " + (name || url) + "...";
+    return fetch(url, { cache: "no-store" }).then(function(r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.arrayBuffer();
+    }).then(function(buf) {
+        return fwValidateBuf(buf, name || url.split("/").pop(), sha256);
+    }).catch(function(e) {
+        $("fwinfo").innerHTML = '<span style="color:var(--bad)">\u2715 ' + esc(e.message || String(e)) + "</span>";
+    });
+}
+(function() {
+    var u = $("fwurl"), p = $("fwpre");
+    if (u) u.value = localStorage.getItem("rtlp_fw_feed") || FW_FEED_DEF;
+    if (p) p.checked = localStorage.getItem("rtlp_fw_pre") === "1";
+})();
+$("fwpre").addEventListener("change", function() {
+    localStorage.setItem("rtlp_fw_pre", this.checked ? "1" : "0");
+    if (fwRelAll.length) fwRenderRelSel();
+});
+$("fwchk").addEventListener("click", function() {
+    var url = ($("fwurl").value || FW_FEED_DEF).trim();
+    if (/\.bin(\?.*)?$/i.test(url)) {
+        fwDownloadUrl(url, url.split("/").pop().split("?")[0]);
+        return;
+    }
+    localStorage.setItem("rtlp_fw_feed", url);
+    var sel = $("fwsel"), notes = $("fwrnotes");
+    sel.disabled = true; $("fwdl").disabled = true; fwRelShowAll = false;
+    notes.textContent = "Checking " + url + "...";
+    fetch(url, { cache: "no-store" }).then(function(r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+    }).then(function(j) {
+        var base = url.replace(/[^\/]*$/, ""),
+            pcb = (S.info.pcb || "").trim(),
+            hw = (S.info.hw_ver || "").trim();
+        fwRelAll = [];
+        (j.releases || []).forEach(function(rel) {
+            var isPre = !!rel.prerelease || /-(alpha|beta|rc|test)/i.test(rel.tag || "");
+            (rel.assets || []).forEach(function(a) {
+                if ((pcb && a.pcb && a.pcb !== pcb) && (hw && a.hw_ver && a.hw_ver !== hw)) return;
+                if (pcb && a.pcb && a.pcb !== pcb) return;
+                fwRelAll.push({
+                    tag: rel.tag, date: rel.date || "", notes: rel.notes || "", pre: isPre,
+                    machine: a.machine,
+                    url: /^https?:\/\//i.test(a.file) ? a.file : (base + a.file),
+                    name: a.file.split("/").pop(), sha256: a.sha256 || ""
+                });
+            });
+        });
+        fwRenderRelSel();
+    }).catch(function(e) {
+        notes.textContent = "Failed to load releases: " + (e.message || e);
+    });
+});
+$("fwsel").addEventListener("change", function() {
+    if (this.value === "ALL") {
+        fwRelShowAll = true;
+        fwRenderRelSel();
+        return;
+    }
+    var a = fwRelAll[parseInt(this.value, 10)];
+    $("fwrnotes").textContent = a ? a.notes : "";
+});
+$("fwdl").addEventListener("click", function() {
+    var a = fwRelAll[parseInt($("fwsel").value, 10)];
+    if (!a) return;
+    fwDownloadUrl(a.url, a.name, a.sha256);
+});
 $("fwfile").addEventListener("change", function() {
     var f = this.files[0];
     fwBuf = null;
@@ -5706,37 +5845,12 @@ $("fwfile").addEventListener("change", function() {
     $("fwup").disabled = true;
     $("fwinfo").textContent = "";
     if (!f) return;
-    var info = $("fwinfo");
-    info.textContent = t("fw_checking", {
+    $("fwinfo").textContent = t("fw_checking", {
         f: f.name,
         n: f.size
     });
     f.arrayBuffer().then(function(buf) {
-        var u = new Uint8Array(buf),
-            msg = null;
-        if (u.length !== 524288) msg = t("fw_size_err", {
-            n: u.length
-        });
-        else if (u[0] !== 0x00 || u[1] !== 0x40 || u[2] !== 0x02) msg = t("fw_magic_err");
-        else {
-            var crc = 0;
-            for (var i = 0; i < u.length; i++) {
-                crc ^= u[i];
-                for (var b = 0; b < 8; b++) crc = (crc & 1) ? ((crc >>> 1) ^ 0xA001) : (crc >>> 1);
-            }
-            if (crc !== 0xB001) msg = t("fw_crc_err");
-        }
-        if (msg) {
-            info.innerHTML = '<span style="color:var(--bad)">\u2715 ' + esc(msg) + "</span>";
-            return;
-        }
-        fwBuf = f;
-        fwOther = !fwForThisSwitch(u);
-        info.innerHTML = '<span style="color:var(--ok)">\u2713 ' + esc(t("fw_valid")) + "</span>" +
-            (fwOther ? '<br><span style="color:var(--warn)">\u26a0 ' + esc(t("fw_other", {
-                m: S.info.hw_ver
-            })) + "</span>" : "");
-        $("fwup").disabled = false;
+        fwValidateBuf(buf, f.name);
     });
 });
 $("fwup").addEventListener("click", function() {
@@ -5871,6 +5985,8 @@ function fwCheck() {
     if(!S.info.flash_size.trim().match(/^\d+\s*MB$/i)) {
         $("fwinfo").innerHTML = '<span style="color:var(--bad)">\u2715 ' + t("fw_toosmall") + "</span>";
         $("fwfile").disabled = true;
+        $("fwchk").disabled = true;
+        $("fwdl").disabled = true;
     }
 }
 tabHooks.fw = {
