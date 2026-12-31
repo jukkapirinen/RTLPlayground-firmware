@@ -89,6 +89,13 @@ $(BUILDDIR)/test_igmp: test_igmp.c $(SRCROOT)/rtl837x_igmp.c | $(BUILDDIR)
 $(BUILDDIR)/test_uip_split: test_uip_split.c $(SRCROOT)/uip/uip-split.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+# poe_hs104.c is compiled UNMODIFIED with POE_CHIP_HS104 enabled (RTL8372);
+# hw_mock.c's I2C hook plays the HS104PTI (0x0d) and STC8 LED MCU (0x4d).
+TESTS += $(BUILDDIR)/test_poe_hs104
+$(BUILDDIR)/test_poe_hs104: CFLAGS += -DMACHINE_CHIPSET=RTL8372 -DPOE_CHIP_HS104=
+$(BUILDDIR)/test_poe_hs104: test_poe_hs104.c support.c hw_mock.c $(SRCROOT)/cmd_editor.c $(SRCROOT)/machine.c $(SRCROOT)/poe_hs104.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
+
 # httpd/httpd.c and uip/uip.c are compiled UNMODIFIED from the firmware tree;
 # this test carries the environment below them itself.
 $(BUILDDIR)/test_httpd_tx: test_httpd_tx.c $(SRCROOT)/httpd/httpd.c $(SRCROOT)/uip/uip.c $(SRCROOT)/timer.c | $(BUILDDIR)

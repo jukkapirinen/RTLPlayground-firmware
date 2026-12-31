@@ -1951,6 +1951,22 @@ void cmd_parser(void) __banked
 					poe_port_reset(atoi_results_u8 - 1);
 				else
 					poe_port_set(atoi_results_u8 - 1, cmd_compare(3, "on") ? 1 : 0);
+#ifdef POE_CHIP_HS104
+			} else if (cmd_words_len >= 4 && cmd_compare(1, "proto")
+				   && atoi_byte(cmd_words_b[2])
+				   && atoi_results_u8 >= 1 && atoi_results_u8 <= machine.poe.n_ports) {
+				uint8_t pr_port = atoi_results_u8 - 1;
+				if (cmd_compare(3, "bt"))
+					poe_proto_set(pr_port, POE_PROTO_BT);
+				else if (cmd_compare(3, "hipoe"))
+					poe_proto_set(pr_port, POE_PROTO_HIPOE);
+				else if (cmd_compare(3, "at"))
+					poe_proto_set(pr_port, POE_PROTO_AT);
+				else if (cmd_compare(3, "af"))
+					poe_proto_set(pr_port, POE_PROTO_AF);
+				else
+					cmd_error("poe proto <1-8> <bt|hipoe|at|af>\n");
+#endif
 			} else if (cmd_words_len >= 4 && cmd_compare(1, "watchdog")
 				   && atoi_byte(cmd_words_b[2])
 				   && atoi_results_u8 >= 1 && atoi_results_u8 <= machine.poe.n_ports) {
@@ -1971,6 +1987,9 @@ void cmd_parser(void) __banked
 #endif
 					     " | poll <on|off> | budget <1-999>"
 					     " | port <1-8> <on|off|reset>"
+#ifdef POE_CHIP_HS104
+					     " | proto <1-8> <bt|hipoe|at|af>"
+#endif
 					     " | watchdog <1-8> <min|off> | global <on|off>\n");
 			}
 #else

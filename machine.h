@@ -52,7 +52,7 @@
  * `poe` command, the boot bring-up and the PSE image embedding in the Makefile.
  * Boards without it compile no PoE code.
  */
-#if defined(POE_CHIP_RTL8238)
+#if defined(POE_CHIP_RTL8238) || defined(POE_CHIP_HS104)
 #define POE_PRESENT
 #endif
 
@@ -133,17 +133,33 @@ enum phy_type {
 };
 
 // PoE PSE chip type for struct machine.poe (POE_NONE = no software-controlled PoE)
-enum { POE_NONE = 0, POE_RTL8238 = 1 };
+enum { POE_NONE = 0, POE_RTL8238 = 1, POE_HS104 = 2 };
+
+// HS104 per-port protocol modes (HS104_REG_PROTOCOL 0x19 2-bit encoding)
+enum {
+	POE_PROTO_BT    = 0,	// 802.3bt (60 W)
+	POE_PROTO_HIPOE = 1,	// HiPoE (90 W)
+	POE_PROTO_AT    = 2,	// 802.3at (30 W)
+	POE_PROTO_AF    = 3,	// 802.3af (15.4 W)
+};
+
+// Pack 4 front-port protocols into one HS104_REG_PROTOCOL byte (port 1 = bits 7:6)
+#define POE_PROTO_PACK4(p1, p2, p3, p4) \
+	((uint8_t)((((p1) & 3) << 6) | (((p2) & 3) << 4) | (((p3) & 3) << 2) | ((p4) & 3)))
 
 struct poe_config {
-	uint8_t chip;		// POE_NONE / POE_RTL8238
-	uint8_t addr0;		// PSE I2C address for ports 1-4
+	uint8_t chip;		// POE_NONE / POE_RTL8238 / POE_HS104
+	uint8_t addr0;		// PSE I2C address for ports 1-4 (0x20 RTL8238, 0x0d HS104)
 	uint8_t addr1;		// PSE I2C address for ports 5-8, 0 = none (an RTL8238B
 				// answers on two addresses: A0 selects the port group)
 	uint8_t n_ports;	// number of PoE ports
-	uint8_t budget_w;	// PSU power budget in W (shown in the web UI)
+	uint8_t budget_w;	// default PSU power budget in W (editable via `poe budget`)
 	uint8_t ch_rev;		// bit0: addr0 channels run reversed (port 1 = ch 3),
 				// bit1: same for addr1 (keepLink KP-9000 = 0x01)
+	uint8_t i2c;		// I2CBUS(sda, scl) for hardware-I2C PSE chips (HS104)
+	uint8_t led_addr;	// optional Hasivo STC8 PoE LED MCU I2C address (0x4d), 0 = none
+	uint8_t proto_init;	// bit0: apply proto_def[0] to addr0; bit1: proto_def[1] to addr1
+	uint8_t proto_def[2];	// default per-port HS104_REG_PROTOCOL packed via POE_PROTO_PACK4()
 };
 
 struct sfp_port

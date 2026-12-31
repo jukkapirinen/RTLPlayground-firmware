@@ -58,13 +58,17 @@ var LANG = {
         d_poe: "PoE",
         d_poe_h: "power delivery, live",
         poe_state: "State",
+        poe_type: "Type",
         poe_class: "Class",
         poe_on: "powered",
         poe_idle: "idle",
         poe_sum: "{w} W of {b} W - {e} Wh since boot",
         poe_fw_ok: "PSE firmware loaded",
         poe_fw_bad: "PSE firmware not loaded",
+        poe_hw_ok: "PSE ready",
+        poe_hw_bad: "PSE not detected",
         poe_budget: "PoE power budget (W)",
+        poe_proto_t: "PoE protocol mode (BT 60 W, HiPoE 90 W, AT 30 W, AF 15.4 W)",
         poe_reset: "Reset",
         poe_reset_t: "Power-cycle PoE on port {p}?",
         poe_reset_d: "The connected device loses power for about 2 seconds.",
@@ -1546,13 +1550,17 @@ var LANG = {
         d_poe: "PoE",
         d_poe_h: "alimentation (en direct)",
         poe_state: "État",
+        poe_type: "Type",
         poe_class: "Classe",
         poe_on: "alimenté",
         poe_idle: "libre",
         poe_sum: "{w} W sur {b} W - {e} Wh depuis le démarrage",
         poe_fw_ok: "Firmware PSE chargé",
         poe_fw_bad: "Firmware PSE non chargé",
+        poe_hw_ok: "PSE prêt",
+        poe_hw_bad: "PSE non détecté",
         poe_budget: "Budget PoE (W)",
+        poe_proto_t: "Protocole PoE (BT 60 W, HiPoE 90 W, AT 30 W, AF 15,4 W)",
         poe_reset: "Redémarrer",
         poe_reset_t: "Couper puis rétablir le PoE du port {p} ?",
         poe_reset_d: "L'appareil connecté perd son alimentation pendant environ 2 secondes.",
@@ -2493,6 +2501,7 @@ var CONF_CMDS = [
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
     /^poe\s+port\s+\d\s+(on|off)$/,
+    /^poe\s+proto\s+\d\s+(bt|hipoe|at|af)$/,
     /^poe\s+budget\s+\d{1,3}$/,
     /^poe\s+watchdog\s+\d\s+(off|\d{1,2})$/,
 ];
@@ -2795,6 +2804,9 @@ function pollStatus() {
 }
 
 // ---- PoE (only on boards whose firmware serves /poe.json) ----
+var POE_PROTO_VAL = ["bt", "hipoe", "at", "af"];
+var POE_PROTO_LBL = ["BT", "HiPoE", "AT", "AF"];
+
 function poeFetch() {
     return getJSON("/poe.json").then(function(j) {
         if (!j || !j.ports) {
@@ -2803,6 +2815,7 @@ function poeFetch() {
         }
         S.poe = j;
         document.body.classList.add("haspoe");
+        document.body.classList.toggle("haspoeproto", j.ports.length > 0 && j.ports[0].proto !== undefined);
         poeRender();
     }, function(e) {
         if (/ 404$/.test(e.message || "")) S.poeNone = true;
@@ -2834,7 +2847,8 @@ function poeRender() {
         tb.innerHTML = "";
         j.ports.forEach(function() {
             var tr = tb.insertRow();
-            for (var c = 0; c < 7; c++) tr.insertCell().className = c >= 2 ? "num" : "";
+            for (var c = 0; c < 8; c++)
+                tr.insertCell().className = c === 2 ? "poeproto" : (c >= 3 ? "num" : "");
         });
     }
     j.ports.forEach(function(p, i) {
@@ -2846,11 +2860,12 @@ function poeRender() {
         r.className = p.on ? "" : "mut";
         r.cells[0].textContent = sp ? portLabel(sp) : p.port;
         r.cells[1].innerHTML = !p.admin ? badge(t("c_off")) : (p.on ? badge(t("poe_on"), "ok") : badge(t("poe_idle")));
-        r.cells[2].textContent = p.on && p["class"] !== 255 ? p["class"] : "-";
-        r.cells[3].textContent = p.on ? (p.v2 / 2).toFixed(1) : "-";
-        r.cells[4].textContent = p.on ? p.ma : "-";
-        r.cells[5].textContent = p.on ? w.toFixed(1) : "-";
-        r.cells[6].textContent = p.e ? (p.e / 360000).toFixed(2) : "-";
+        r.cells[2].textContent = p.proto != null && POE_PROTO_LBL[p.proto] ? POE_PROTO_LBL[p.proto] : "-";
+        r.cells[3].textContent = p.on && p["class"] !== 255 ? p["class"] : "-";
+        r.cells[4].textContent = p.on ? (p.v2 / 2).toFixed(1) : "-";
+        r.cells[5].textContent = p.on ? p.ma : "-";
+        r.cells[6].textContent = p.on ? w.toFixed(1) : "-";
+        r.cells[7].textContent = p.e ? (p.e / 360000).toFixed(2) : "-";
     });
     $("poesum").textContent = t("poe_sum", {
         w: tot.toFixed(1),
@@ -2861,10 +2876,30 @@ function poeRender() {
         pct = j.budget ? Math.min(100, tot * 100 / j.budget) : 0;
     bar.style.width = pct + "%";
     bar.className = pct > 85 ? "hot" : "";
-    $("poefw").innerHTML = j.up ? badge(t("poe_fw_ok"), "ok") : badge(t("poe_fw_bad"), "bad");
+    $("poefw").innerHTML = j.up
+        ? badge(t(j.hw ? "poe_hw_ok" : "poe_fw_ok"), "ok")
+        : badge(t(j.hw ? "poe_hw_bad" : "poe_fw_bad"), "bad");
     var bud = $("poebud");
     if (bud && document.activeElement !== bud && j.budget != null) bud.value = j.budget;
     poePortsUi();
+}
+
+function poeProtoSel(p) {
+    var sel = h("select", {
+        class: "in",
+        id: "ppoepr" + p.port,
+        title: t("poe_proto_t")
+    });
+    POE_PROTO_VAL.forEach(function(v, idx) {
+        sel.appendChild(h("option", {
+            value: v,
+            text: POE_PROTO_LBL[idx]
+        }));
+    });
+    sel.onchange = function() {
+        postCmd("poe proto " + p.port + " " + sel.value).then(poeFetch).catch(function() {});
+    };
+    return sel;
 }
 
 function poeWdSel(p) {
@@ -2902,9 +2937,7 @@ function poePortsUi() {
                     cb.checked = !cb.checked
                 }).catch(function() {});
             };
-            cell.appendChild(h("div", {
-                class: "poecell"
-            }, [h("label", {
+            var kids = [h("label", {
                 class: "switch"
             }, [cb, h("i")]), h("button", {
                 class: "ctl",
@@ -2916,11 +2949,19 @@ function poePortsUi() {
                         postCmd("poe port " + p.port + " reset").then(poeFetch).catch(function() {});
                     });
                 }
-            }), poeWdSel(p), h("span", {
+            })];
+            if (p.proto !== undefined) kids.push(poeProtoSel(p));
+            kids.push(poeWdSel(p), h("span", {
                 class: "small mut",
                 id: "ppoew" + p.port
-            })]));
+            }));
+            cell.appendChild(h("div", {
+                class: "poecell"
+            }, kids));
         }
+        var ps = $("ppoepr" + p.port);
+        if (ps && document.activeElement !== ps && p.proto != null && POE_PROTO_VAL[p.proto])
+            ps.value = POE_PROTO_VAL[p.proto];
         var ws = $("ppoewd" + p.port);
         if (ws && document.activeElement !== ws) {
             if (!ws.querySelector('option[value="' + (p.wd || "off") + '"]'))
@@ -5379,6 +5420,11 @@ function mergeConf(base, texts) {
                 // PoE ports are on by default: only "off" is kept in the config
                 drop(new RegExp("^" + m[1] + " (on|off)$"));
                 if (m[2] === "off") conf.push(line);
+                return;
+            }
+            if ((m = line.match(/^(poe proto \d) (bt|hipoe|at|af)$/))) {
+                drop(new RegExp("^" + m[1] + " "));
+                conf.push(line);
                 return;
             }
             if ((m = line.match(/^poe budget (\d{1,3})$/))) {

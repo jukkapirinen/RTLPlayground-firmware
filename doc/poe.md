@@ -253,6 +253,19 @@ The web UI shows a PoE box on the dashboard (budget, total power, per-port state
 | `=> REJECTED` | The image does not match the chip: an RTL8238C image on an RTL8238B, or the reverse. Check the marking and rerun the tool with the other `--use`. |
 | Ports power the wrong devices | Channel order differs from port order on this board. Set `ch_rev` in the board's `.poe` entry. |
 
+## 8. Standalone I2C PSEs (Hasivo HS104PTI / HS104PBI)
+
+Boards with a standalone Hasivo `HS104PTI` / `HS104PBI` PSE (`#define POE_CHIP_HS104`) keep their own firmware internally and require **no** vendor firmware extraction or embedding — build directly with `make MACHINE=<NAME>`.
+
+| Switch | Board (silkscreen) | PoE chip | Machine name |
+|---|---|---|---|
+| POEPlus S604GTP-2SX-SL | Hasivo RTL-4GT-2S+ V1.04 | HS104PTI + STC8 LED MCU | `S604GTP_2SX_SL` |
+
+Additional console/config commands supported on `POE_CHIP_HS104`:
+
+- `poe proto <port> <bt|hipoe|at|af>` — select per-port PSE protocol mode (`BT` 60 W, `HiPoE` 90 W, `AT` 30 W, `AF` 15.4 W); also editable on the Ports tab and shown as the **Type** column on the dashboard.
+- `poe load` — re-probes the PSE over hardware I2C without uploading firmware.
+
 ## Licence
 
 The PSE images are Realtek firmware, distributed inside the vendors' switch firmware. Do not commit them to this repository or attach them to issues. Share the SHA-256 instead, which the tool prints.

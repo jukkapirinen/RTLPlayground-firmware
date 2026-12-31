@@ -1,4 +1,6 @@
 #define MACHINE_CHIPSET RTL8372
+// Hasivo HS104PTI PSE (0x0d) + STC8 PoE LED MCU (0x4d) on HW I2C0 (GPIO46/47)
+#define POE_CHIP_HS104
 #include "machine_defs.h"
 
 __code const struct machine machine = {
@@ -17,6 +19,8 @@ __code const struct machine machine = {
 	.sds_settings[1].sds_settings_t.sfp.pin_tx_disable = GPIO_NA,
 	.sds_settings[1].sds_settings_t.sfp.i2c = I2CBUS( GPIO39_I2C_SDA4, GPIO40_I2C_SCL3_MDC1 ),
 	.reset_pin = GPIO54_ACL_BIT2_EN,		// verified: GPIO 1 bit 22 low = button pressed
+	// Factory MAC (the one on the label) at 0x1FC000 in 2 MB flash
+	.mac_flash_offset = 0x1FC000,
 	.high_leds = { .mux = LED_28_SYS | LED_29, .enable = LED_28_SYS | LED_29 },
 	.port_led_set = { 0, 0, 0, 1, 0, 0, 0, 0, 1 },
 	.led_sets = {
@@ -47,6 +51,23 @@ __code const struct machine machine = {
 		0x1a, 0x1c, 0x1d, 0x1e, 0x20,
 		0x21, 0x22, 0x0f
 	},
+#ifdef POE_PRESENT
+	// Daughterboard HS-4Port-2021 V1.01: Hasivo HS104PTI at 0x0d (ports 1-4,
+	// 1x 802.3bt/HiPoE + 3x 802.3at, 65 W budget in stock 0x1FC02C) and STC8
+	// per-port PoE LED MCU at 0x4d on HW I2C0 (SCL=GPIO46, SDA=GPIO47).
+	.poe = {
+		.chip = POE_HS104,
+		.addr0 = 0x0d,
+		.addr1 = 0,
+		.n_ports = 4,
+		.budget_w = 65,
+		.ch_rev = 0x00,
+		.i2c = I2CBUS(GPIO47_I2C_SDA0, GPIO46_I2C_SCL0),
+		.led_addr = 0x4d,
+		.proto_init = 0x01,
+		.proto_def = { POE_PROTO_PACK4(POE_PROTO_BT, POE_PROTO_AT, POE_PROTO_AT, POE_PROTO_AT), 0 },
+	},
+#endif
 };
 
 MACHINE_CUSTOM_INIT(
