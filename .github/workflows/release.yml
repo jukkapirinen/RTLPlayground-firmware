@@ -71,6 +71,8 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:7}"
           VER_EXT="${TAG}-${SHORT_SHA}"
           REL_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          PAGES_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/releases.json"
+          sed -i "s|var FW_FEED_DEF = \"\";|var FW_FEED_DEF = \"${PAGES_URL}\";|" html/app.js
           if [ "${INPUT_PRE:-false}" = "true" ] || [[ "${TAG}" =~ -(alpha|beta|rc|test) ]]; then
             PRE="true"
           else
@@ -114,7 +116,6 @@ jobs:
           (cd release_assets && sha256sum *.bin > SHA256SUMS.txt)
 
           # Merge into existing releases.json from gh-pages if available
-          PAGES_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/releases.json"
           if curl -fsSL "$PAGES_URL" -o /tmp/old_releases.json 2>/dev/null && jq -e '.releases' /tmp/old_releases.json >/dev/null 2>&1; then
             OLD_RELS="$(jq -c --arg tag "$TAG" '[.releases[] | select(.tag != $tag)]' /tmp/old_releases.json)"
           else

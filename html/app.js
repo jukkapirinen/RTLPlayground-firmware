@@ -5701,7 +5701,7 @@ function fwForThisSwitch(u) {
     }
     return false;
 }
-var FW_FEED_DEF = "https://jukkapirinen.github.io/RTLPlayground-firmware/releases.json";
+var FW_FEED_DEF = "";
 var fwRelAll = [], fwRelShowAll = false;
 function fwShowRelMeta(a) {
     var el = $("fwrnotes");
