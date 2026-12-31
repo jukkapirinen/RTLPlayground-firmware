@@ -16,15 +16,19 @@ wiring differs from V2.0.2.
 > [!CAUTION]
 > This device contains a mains voltage power supply, which is a potentially lethal hazard. Even after the device is unplugged, high-voltage capacitors can remain charged afterward and may still shock you. Do not attempt to open/disassemble a mains powered device unless you understand how to do so safely.
 
+### Brands
+
+| Brand | Type | Managed | PCB | Flash | Chip RTL |
+|---|---|---|---|---|---|
+| Horaco | ZX-AFGW-SWTG218ANS-150 | Yes | PCB-AFG-SWTG118ANS-V1.2-17459 | 2MB (FM25Q16A) | RTL8373 |
+| XikeStor | SKS3200-8E1X-P | Yes | PCB-AFG-SWTG118ANS-V1.2-17459 | 2MB (25Q16JVSIQ) | RTL8373 |
+
+
 ### Label specifications
 
-- **Brand**: Horaco
-- **Model**: ZX-AFGW-SWTG218ANS-150
 - **PCB marking**: `PCB-AFG-SWTG118ANS-V1.2-17459`, silkscreened between the two heatsinks
   (upside down when the ports face away), dated 2024-02-02. The title
   of issue #725 spells it `SWTG218ANS`; the board reads `SWTG118ANS`.
-- **CPU**: RTL8373
-- **Flash**: 2 MB, FM25Q16A
 - **Ports**:
   - 8 × RJ45: 10/100/1000/2500 Mbps with PoE
   - 1 × SFP+: 1G / 2.5G / 10G
@@ -40,7 +44,8 @@ make MACHINE=HORACO_ZX_AFGW_SWTG218ANS_150
 ### What works
 
 - All eight RJ45 ports 2.5G, 1G, 100M
-- SFP+ port with a 10G module
+- SFP+ port with a 10G module; module detection on `GPIO30` (low with a module
+  inserted, high with the cage empty)
 - LEDs: green on 2.5G link/activity and amber on 1G/100M/10M link/activity per
   RJ45 port; blue on 10G and green on 2.5G/1G/100M on the SFP+ port; `SYS` LED
 - PoE (RTL8238B), tested with devices on ports 1 and 2. It needs the PoE

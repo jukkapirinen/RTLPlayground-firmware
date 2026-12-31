@@ -27,6 +27,7 @@ __xdata uint16_t session_timeout = SESSION_TIMEOUT_DEFAULT;
 #pragma codeseg BANK1
 #pragma constseg BANK1
 
+extern __xdata uint32_t second_counter;
 extern volatile __xdata uint8_t sfr_data[4];
 extern __xdata uint8_t cmd_capture;	/* owned by rtlplayground.c, see write_char_no_syslog() */
 extern __code const uint8_t * __code const hex;
@@ -142,7 +143,7 @@ bool is_word(__xdata uint8_t *xdata_str_p, __code const uint8_t * __xdata code_s
 		c = *code_str_p++;
 
 		if (c == NUL) {
-			if (u != NUL && u != ' ' && u != '\t' && u != ':' && u != '?' && u != '=' && u != '\n' && u != '\r')
+			if (u != NUL && u != ' ' && u != '\t' && u != ':' && u != ';' && u != '?' && u != '=' && u != '\n' && u != '\r')
 				return false;
 			return true;
 		}
@@ -282,7 +283,7 @@ __xdata uint8_t *scan_header(__xdata uint8_t * __xdata p)
 		boundary[i + 4] = 0;
 	}
 
-	read_reg_timer(&now);
+	now = second_counter;
 
 	if (session)
 		session_check();
@@ -596,7 +597,7 @@ static void login_reply(enum passwd_login_result result)
 {
 	if (result == PASSWD_LOGIN_ACCEPTED) {
 		dbg_string("Password accepted!\n");
-		read_reg_timer(&now);
+		now = second_counter;
 		slen = strtox(outbuf, "HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: index.html\r\n" \
 				      "Set-Cookie: session=");
 		session_new();

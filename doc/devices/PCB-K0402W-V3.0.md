@@ -8,6 +8,9 @@ Note during opening the device: there might be a hidden 5th screw on the back
 of the device just above the big label, might be covered by a QC sticker.
 
 ### Brands
+* Davuaz Da-K6402W
+
+  <img src="photos/PCB-K0402W-V3.0/Davuaz_Da-K6402W.jpg" width="400" />
 
 * FOXNEO FNS-1200 (non-PoE; different PCB from the FNS-1200P)
 
@@ -49,7 +52,7 @@ The switch actually controls the HOLD line of each flash chip, and toggling the 
 
 If the programming clip keeps HOLD not connected, the flashing will commence on whatever the switch selected, regardless on which chip was clipped.
 
-For the initial flash (at least with flashrom), the bin file produced by the build is much smaller than the flash chip, it is suggested to pad the file to keep flashrom happy: `truncate -s 2097152 rtlplayground-*-HISOURCE_HI_K0402WS_PCB_K0402WS_V3_0.bin`. Note: do not then proceed to use this resulting padded file for the web flashing (as it bricks the device), use the original unpadded .bin.
+For the initial flash (at least with flashrom), the bin file produced by the build is much smaller than the flash chip, it is suggested to pad the file to keep flashrom happy: `truncate -s 2097152 rtlplayground-*-HISOURCE_HI_K0402WS_V3_0.bin`. Note: do not then proceed to use this resulting padded file for the web flashing (as it bricks the device), use the original unpadded .bin.
 
 ### What works (expected from label + similar devices)
 
