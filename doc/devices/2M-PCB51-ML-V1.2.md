@@ -22,7 +22,7 @@ Front:
 
 ## PCB
 
-Top silkscreen `2M-PCB51-ML-V1.2`. Flash is a Winbond W25Q16JV (U8, top edge). PoE comes from the daughterboard `StandardPOE8-SKY-V1.3` with an RTL8238C and a P24C256 EEPROM.
+Top silkscreen `2M-PCB51-ML-V1.2`. Flash is a Winbond W25Q16JV (U8, top edge). PoE comes from the daughterboard `StandardPOE8-SKY-V1.3` with an RTL8238C (8-port IEEE 802.3af/at, up to 30 W per port) and a P24C256 EEPROM. Total PoE power is limited by the unit's power supply; models are sold with different PSU ratings (e.g. 72 W, 120 W, and 135 W — the default budget is set to 120 W for the 135 W AC PSU minus ~15 W switch draw, and can be adjusted at runtime with `poe budget <W>`).
 
 PCB top:
 
