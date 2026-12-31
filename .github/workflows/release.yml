@@ -1,0 +1,152 @@
+name: Build & Publish PoE Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0-poe.1)'
+        required: true
+        type: string
+      notes:
+        description: 'Short release notes shown in Web UI release selector'
+        required: false
+        default: 'PoE + BLAKE3 password hashing + selectable OTA'
+        type: string
+      prerelease:
+        description: 'Mark as pre-release (also auto-detected for -alpha/-beta/-rc/-test tags)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            make gcc g++ pkg-config bison flex libboost-dev patch bzip2 \
+            curl ca-certificates xxd jq python-is-python3 libjson-c-dev \
+            zlib1g-dev git
+
+      - name: Cache patched SDCC
+        uses: actions/cache@v4
+        with:
+          path: toolchain
+          key: sdcc-${{ hashFiles('sdcc/*') }}
+
+      - name: Run host unit tests
+        run: make -C test
+
+      - name: Build release firmware images
+        id: build
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_NOTES: ${{ inputs.notes }}
+          INPUT_PRE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          NOTES="${INPUT_NOTES:-Release ${TAG}}"
+          DATE="$(date -u +%Y-%m-%d)"
+          if [ "${INPUT_PRE:-false}" = "true" ] || [[ "${TAG}" =~ -(alpha|beta|rc|test) ]]; then
+            PRE="true"
+          else
+            PRE="false"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "notes=${NOTES}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRE}" >> "$GITHUB_OUTPUT"
+
+          mkdir -p "release_assets" "site/fw/${TAG}"
+
+          # Machines to build (blob-free 512 KiB OTA images)
+          MACHINES="S604GTP_2SX_SL KEEPLINK_KP_9000_9XHPML_X HORACO_ZX_AFGW_SWTG218ANS_150"
+
+          ASSETS_JSON="[]"
+          for M in $MACHINES; do
+            echo "=== Building ${M} ==="
+            OUT="output/rel_${M}.bin"
+            make CI=1 MACHINE="${M}" OUTPUT="${OUT}"
+            DEST="release_assets/rtlplayground-${TAG}-${M}.bin"
+            cp "${OUT}" "${DEST}"
+            cp "${OUT}" "site/fw/${TAG}/${M}.bin"
+            rm -f "${OUT}"
+
+            SHA="$(sha256sum "${DEST}" | awk '{print $1}')"
+            SIZE="$(stat -c%s "${DEST}")"
+            PCB="$(jq -r --arg m "$M" '.[] | select(.machine==$m) | .pcb' machine/machines.json)"
+            HW="$(jq -r --arg m "$M" '.[] | select(.machine==$m) | .friendly_name' machine/machines.json)"
+            ASSETS_JSON="$(jq -c \
+              --arg machine "$M" \
+              --arg pcb "$PCB" \
+              --arg hw "$HW" \
+              --arg file "fw/${TAG}/${M}.bin" \
+              --arg sha "$SHA" \
+              --argjson size "$SIZE" \
+              '. + [{machine:$machine, pcb:$pcb, hw_ver:$hw, file:$file, sha256:$sha, size:$size}]' \
+              <<< "$ASSETS_JSON")"
+          done
+
+          (cd release_assets && sha256sum *.bin > SHA256SUMS.txt)
+
+          # Merge into existing releases.json from gh-pages if available
+          PAGES_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/releases.json"
+          if curl -fsSL "$PAGES_URL" -o /tmp/old_releases.json 2>/dev/null && jq -e '.releases' /tmp/old_releases.json >/dev/null 2>&1; then
+            OLD_RELS="$(jq -c --arg tag "$TAG" '[.releases[] | select(.tag != $tag)]' /tmp/old_releases.json)"
+          else
+            OLD_RELS="[]"
+          fi
+
+          jq -n \
+            --arg tag "$TAG" \
+            --arg date "$DATE" \
+            --arg notes "$NOTES" \
+            --argjson pre "$PRE" \
+            --argjson assets "$ASSETS_JSON" \
+            --argjson old "$OLD_RELS" \
+            '{releases: ([{tag:$tag, date:$date, notes:$notes, prerelease:$pre, assets:$assets}] + $old)}' \
+            > site/releases.json
+
+          # Copy optional static device pages if present in repo
+          if [ -d pages ]; then
+            cp -r pages/. site/
+          fi
+          cat site/releases.json
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.build.outputs.tag }}
+          name: ${{ steps.build.outputs.tag }}
+          prerelease: ${{ steps.build.outputs.prerelease == 'true' }}
+          body: |
+            ${{ steps.build.outputs.notes }}
+
+            All images are blob-free 512 KiB Web UI OTA builds.
+            On RTL8238B/C switches (>= 2 MB flash), stash the vendor PSE blob once with `poe stash` before updating.
+          files: |
+            release_assets/*.bin
+            release_assets/SHA256SUMS.txt
+
+      - name: Deploy OTA feed & Pages to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          keep_files: true
+          commit_message: "pages: publish ${{ steps.build.outputs.tag }} OTA feed"
