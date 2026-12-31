@@ -263,6 +263,7 @@ Boards with a standalone Hasivo `HS104PTI` / `HS104PBI` PSE (`#define POE_CHIP_H
 | Switch | Board (silkscreen) | PoE chip | Machine name |
 |---|---|---|---|
 | POEPlus S604GTP-2SX-SL | Hasivo RTL-4GT-2S+ V1.04 | HS104PTI + STC8 LED MCU | `S604GTP_2SX_SL` |
+| Hasivo S1100WP-8GT-1SX-SE / keepLiNK KP-9000-9XHPML-X (V1.05) | Hasivo S1100W-8GT-1SX_SE V1.05 | 2× HS104PTI (`0x0d`, `0x15`) | `HASIVO_S1100WP_8GT_1SX_SE` |
 
 Additional console/config commands supported on `POE_CHIP_HS104`:
 
