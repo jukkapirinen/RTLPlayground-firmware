@@ -46,6 +46,6 @@ __code const struct machine machine = {
 #ifdef POE_PRESENT
 	// RTL8238B/C (8 ports) on bit-banged I2C, SCL = GPIO46 / SDA = GPIO47.
 	// Slave 0x20 = ports 1-4 (reversed channel order), 0x21 = ports 5-8.
-	.poe = { .chip = POE_RTL8238, .addr0 = 0x20, .addr1 = 0x21, .n_ports = 8, .budget_w = 130, .ch_rev = 0x01 },
+	.poe = { .chip = POE_RTL8238, .addr0 = 0x20, .addr1 = 0x21, .n_ports = 8, .budget_w = 120, .ch_rev = 0x01 },
 #endif
 };
