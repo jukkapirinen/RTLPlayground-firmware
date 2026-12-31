@@ -88,13 +88,6 @@ static __xdata uint8_t poe_dig[10];
 // Boot diagnostics for `poe info`: [0..2] early hook, [3..5] late hook:
 // address ACK, reg 0xec, action (0 none, 1 kept running firmware, 2 uploaded, 3 deferred)
 static __xdata uint8_t poe_dbg[6];
-static __xdata uint8_t poe_wd_min[8];	// link watchdog per port, minutes (0 = off)
-static __xdata uint8_t poe_wd_cnt[8];	// samples (POE_SAMPLE_SECS each) powered without link
-static __xdata uint8_t poe_wd_pending;	// ports switched off by the watchdog, to re-enable
-static __xdata uint8_t poe_wd_wait;	// seconds since the watchdog switched them off
-static __xdata int8_t poe_lport;	// logical port of the PoE port the watchdog checks
-#define POE_WD_MAX_MIN 40		// 40 min * 6 samples/min fits the 8-bit counter
-#define POE_WD_OFF_SECS 3
 
 extern __xdata uint8_t outbuf[TCP_OUTBUF_SIZE];
 extern __xdata uint16_t slen;
@@ -1076,15 +1069,15 @@ void poe_tick(void) __banked
 	if (machine.poe.chip == POE_NONE || !poe_up || !poe_live)
 		return;
 	// Watchdog second half: power the ports it switched off back on
-	if (poe_wd_pending && ++poe_wd_wait >= POE_WD_OFF_SECS) {
+	poe_c = poe_wd_rearm_tick();
+	if (poe_c) {
 		bb_setup();
 		for (poe_n = 0; poe_n < machine.poe.n_ports; poe_n++) {
-			if (((poe_wd_pending & poe_admin) >> poe_n) & 1) {
+			if (((poe_c & poe_admin) >> poe_n) & 1) {
 				poe_set = 1;
 				port_admin();
 			}
 		}
-		poe_wd_pending = 0;
 	}
 	poe_secs++;
 	if (poe_poll_enabled && !(poe_secs & 1))
@@ -1112,38 +1105,12 @@ void poe_tick(void) __banked
 			itoa(poe_port_num + 1);
 			print_string(" power off\n");
 		}
-		// Link watchdog: powered but no Ethernet link for poe_wd_min minutes.
-		// PoE port n is front port n; the link bits are per logical port.
-		poe_lport = phys_to_log_port(poe_port_num + 1);
-		if (poe_wd_min[poe_port_num] && poe_st_on && poe_lport >= 0) {
-			reg_read_m(RTL837X_REG_LINKS_STS);
-			if ((sfr_data[1] >> poe_lport) & 1) {
-				poe_wd_cnt[poe_port_num] = 0;
-			} else if (++poe_wd_cnt[poe_port_num] >= poe_wd_min[poe_port_num] * 6) {
-				poe_wd_cnt[poe_port_num] = 0;
-				print_string("PoE: port ");
-				itoa(poe_port_num + 1);
-				print_string(" watchdog: no link, power-cycling\n");
-				poe_n = poe_port_num;
-				poe_set = 0;
-				port_admin();
-				poe_wd_pending |= poe_c;
-				poe_wd_wait = 0;
-			}
-		} else {
-			poe_wd_cnt[poe_port_num] = 0;
+		if (poe_wd_sample()) {
+			poe_n = poe_port_num;
+			poe_set = 0;
+			port_admin();
 		}
 	}
-}
-
-/* Link watchdog for one port (0-based): minutes without link while powered
- * before the port is power-cycled, 0 = off. */
-void poe_wd_set(uint8_t port_num, uint8_t minutes) __banked
-{
-	if (minutes > POE_WD_MAX_MIN)
-		minutes = POE_WD_MAX_MIN;
-	poe_wd_min[port_num] = minutes;
-	poe_wd_cnt[port_num] = 0;
 }
 
 /* Decimal output of poe_calc into the HTTP buffer. */
@@ -1207,6 +1174,8 @@ void send_poe(void) __banked
 		poe_calc = poe_energy[poe_port_num];	out_dec();
 		str_code_to_html(",\"wd\":");
 		poe_calc = poe_wd_min[poe_port_num];	out_dec();
+		str_code_to_html(",\"wdm\":");
+		char_to_html(((poe_wd_mode >> poe_port_num) & 1) ? '1' : '0');
 		char_to_html('}');
 	}
 	str_code_to_html("]}");

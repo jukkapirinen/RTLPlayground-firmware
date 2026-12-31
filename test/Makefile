@@ -94,7 +94,7 @@ $(BUILDDIR)/test_uip_split: test_uip_split.c $(SRCROOT)/uip/uip-split.c | $(BUIL
 # hw_mock.c's I2C hook plays the HS104PTI (0x0d) and STC8 LED MCU (0x4d).
 TESTS += $(BUILDDIR)/test_poe_hs104
 $(BUILDDIR)/test_poe_hs104: CFLAGS += -DMACHINE_CHIPSET=RTL8372 -DPOE_CHIP_HS104=
-$(BUILDDIR)/test_poe_hs104: test_poe_hs104.c support.c hw_mock.c $(SRCROOT)/cmd_editor.c $(SRCROOT)/machine.c $(SRCROOT)/poe_hs104.c | $(BUILDDIR)
+$(BUILDDIR)/test_poe_hs104: test_poe_hs104.c support.c hw_mock.c $(SRCROOT)/cmd_editor.c $(SRCROOT)/machine.c $(SRCROOT)/poe_hs104.c $(SRCROOT)/poe_wd.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
 
 # httpd/httpd.c and uip/uip.c are compiled UNMODIFIED from the firmware tree;
@@ -118,7 +118,7 @@ $(BUILDDIR)/test_cpu_vlan_full $(BUILDDIR)/test_cpu_vlan_restricted $(BUILDDIR)/
 
 # poe_rtl8238.c is compiled UNMODIFIED from the firmware tree.
 TESTS += $(BUILDDIR)/test_poe_rtl8238_upper
-$(BUILDDIR)/test_poe_rtl8238_upper: test_poe_rtl8238_upper.c support.c hw_mock.c $(SRCROOT)/cmd_editor.c $(SRCROOT)/poe_rtl8238.c $(SRCROOT)/machine.c | $(BUILDDIR)
+$(BUILDDIR)/test_poe_rtl8238_upper: test_poe_rtl8238_upper.c support.c hw_mock.c $(SRCROOT)/cmd_editor.c $(SRCROOT)/poe_rtl8238.c $(SRCROOT)/poe_wd.c $(SRCROOT)/machine.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DMACHINE_CHIPSET=RTL8373 -DPOE_CHIP_RTL8238= $^ -o $@ $(LDFLAGS)
 
 # Check the same C and assembly as the firmware when the 8051 tools are installed.
