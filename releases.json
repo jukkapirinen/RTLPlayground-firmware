@@ -1,6 +1,39 @@
 {
   "releases": [
     {
+      "tag": "v0.1.0-poe.2",
+      "date": "2026-12-31",
+      "notes": "Release v0.1.0-poe.2",
+      "url": "https://github.com/jukkapirinen/RTLPlayground-firmware/releases/tag/v0.1.0-poe.2",
+      "prerelease": false,
+      "assets": [
+        {
+          "machine": "S604GTP_2SX_SL",
+          "pcb": "RTL_4GT_2S__V1_04",
+          "hw_ver": "POEPlus S604GTP-2SX-SL",
+          "file": "fw/v0.1.0-poe.2/S604GTP_2SX_SL.bin",
+          "sha256": "dcb3a1d9acd279389d9e74ff023e30527d506dda9e9054c76709c12f5cc761f7",
+          "size": 524288
+        },
+        {
+          "machine": "KEEPLINK_KP_9000_9XHPML_X",
+          "pcb": "2M_PCB51_ML_V1_2",
+          "hw_ver": "keepLiNK KP-9000-9XHPML-X",
+          "file": "fw/v0.1.0-poe.2/KEEPLINK_KP_9000_9XHPML_X.bin",
+          "sha256": "79b0a58ba9076d7bccffd714cc5cabf88c9dd39bb4d33ca73031bbcfc4686be9",
+          "size": 524288
+        },
+        {
+          "machine": "HORACO_ZX_AFGW_SWTG218ANS_150",
+          "pcb": "PCB_AFG_SWTG118ANS_V1_2_17459",
+          "hw_ver": "Horaco ZX-AFGW-SWTG218ANS-150",
+          "file": "fw/v0.1.0-poe.2/HORACO_ZX_AFGW_SWTG218ANS_150.bin",
+          "sha256": "8b36ee6253d1667f680c845fbb3adc6f911d424600bfea3f15cdce5b83a755f1",
+          "size": 524288
+        }
+      ]
+    },
+    {
       "tag": "v0.1.0-poe.1",
       "date": "2026-12-31",
       "notes": "Release v0.1.0-poe.1",
