@@ -29,31 +29,31 @@ jobs:
           apt update
           apt install make gcc g++ pkg-config bison flex libboost-dev patch bzip2 curl ca-certificates xxd jq python-is-python3 libjson-c-dev zlib1g-dev -y
       - name: Cache the patched SDCC
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: branch/toolchain
           key: sdcc-${{ hashFiles('branch/sdcc/*') }}
       - name: Run the host-side unit tests
-        run: cd branch && make -C test
+        run: cd branch && make -j"$(nproc)" -C test
       - name: Check that every machine definition can be compiled without warnings
         run: cd branch && make machine_check CI=1
       - name: Make project (4x2/RTL8372)
-        run: mkdir -p /tmp/branch /tmp/main && cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" && cp -r output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.map output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.mem output/KEEPLINK_KP_9000_6XHML_X2_V1_1/html_min /tmp/branch/
+        run: mkdir -p /tmp/branch /tmp/main && cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" version.h html_data.h tools && make -j"$(nproc)" CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" && cp -r output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.map output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.mem output/KEEPLINK_KP_9000_6XHML_X2_V1_1/html_min /tmp/branch/
       - name: Make project (8x1/RTL8373)
-        run: cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_9XHML_X_V3_1"
+        run: cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_9XHML_X_V3_1" version.h html_data.h tools && make -j"$(nproc)" CI=1 MACHINE="KEEPLINK_KP_9000_9XHML_X_V3_1"
       - name: Make project (PoE HS104 / S604GTP-2SX-SL)
-        run: cd branch && make CI=1 MACHINE="S604GTP_2SX_SL"
+        run: cd branch && make CI=1 MACHINE="S604GTP_2SX_SL" version.h html_data.h tools && make -j"$(nproc)" CI=1 MACHINE="S604GTP_2SX_SL"
       - name: Make project (PoE RTL8238 / KP-9000-9XHPML-X)
-        run: cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_9XHPML_X"
+        run: cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_9XHPML_X" version.h html_data.h tools && make -j"$(nproc)" CI=1 MACHINE="KEEPLINK_KP_9000_9XHPML_X"
       - name: Make project with the health instrumentation
-        run: cd branch && make clean && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" HEALTH=1
+        run: cd branch && make clean && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" HEALTH=1 version.h html_data.h tools && make -j"$(nproc)" CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" HEALTH=1
       - name: Make project with the debug output
-        run: cd branch && make clean && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" DEBUG=1
+        run: cd branch && make clean && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" DEBUG=1 version.h html_data.h tools && make -j"$(nproc)" CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" DEBUG=1
       - name: Make main
         run: |
           ln -s ../branch/toolchain main/toolchain
           PATH="$(echo "$PWD"/branch/toolchain/sdcc-*/bin):$PATH"
-          cd main && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" && cp -r output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.map output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.mem output/KEEPLINK_KP_9000_6XHML_X2_V1_1/html_min /tmp/main/
+          cd main && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" version.h html_data.h tools && make -j"$(nproc)" CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" && cp -r output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.map output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.mem output/KEEPLINK_KP_9000_6XHML_X2_V1_1/html_min /tmp/main/
       - name: Calculate bank growth
         run: |
           bash branch/tools/bank_occupancy.sh KP_9000_6XHML_X2 /tmp/main /tmp/branch >> "$GITHUB_STEP_SUMMARY"

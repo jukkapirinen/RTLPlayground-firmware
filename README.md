@@ -1,4 +1,12 @@
 # RTLPlayground
+
+> **PoE Release Fork (`poe-release`):** Integration & release branch combining upstream `RTLPlayground/firmware:main` with:
+> - **Realtek `RTL8238B/C` PoE** ([PR #1116](https://github.com/RTLPlayground/firmware/pull/1116)) + preserved upper-flash PSE slot (`0x1F0000`, `poe stash`) for blob-free OTA updates + **keepLiNK `KP-9000-9XHPML-X`** (`2M-PCB51-ML-V1.1/V1.2`, [docs](doc/devices/2M-PCB51-ML-V1.2.md))
+> - **Hasivo `HS104PTI` + `STC8` PoE** (100% blob-free) + **POEPlus `S604GTP-2SX-SL`** (`RTL-4GT-2S+ V1.04`, [docs](doc/devices/RTL-4GT-2S+_V1.04.md))
+> - **Runtime `poe budget <1-999>`**, **BLAKE3 password hashing** ([PR #1037](https://github.com/RTLPlayground/firmware/pull/1037) + automatic Web UI client-side hashing, [docs](doc/passwd.md)), and **in-UI selectable OTA** (`Firmware → Check releases`)
+>
+> **Links:** [Releases](https://github.com/jukkapirinen/RTLPlayground-firmware/releases) · [OTA Feed (`releases.json`)](https://jukkapirinen.github.io/RTLPlayground-firmware/releases.json) · [PoE Guide (`doc/poe.md`)](doc/poe.md) · [Compare vs upstream `main`](https://github.com/RTLPlayground/firmware/compare/main...jukkapirinen:RTLPlayground-firmware:poe-release) · [KeepLink vs PR #1116](https://github.com/Lefuneste83/RTLPlayground/compare/poe-rtl8238...jukkapirinen:RTLPlayground-firmware:poe-rtl8238-keeplink) · [HS104 vs PR #1116](https://github.com/Lefuneste83/RTLPlayground/compare/poe-rtl8238...jukkapirinen:RTLPlayground-firmware:poe-hs104)
+
 A Playground for Firmware development for advanced user of RTL8372/RTL8373 based 2.5GBit Switches.
 
 For each hardware configuration of these devices, there is usually a managed and an

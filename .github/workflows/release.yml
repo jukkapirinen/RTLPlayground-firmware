@@ -48,7 +48,7 @@ jobs:
             zlib1g-dev git
 
       - name: Cache patched SDCC
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: toolchain
           key: sdcc-${{ hashFiles('sdcc/*') }}
@@ -68,6 +68,9 @@ jobs:
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
           NOTES="${INPUT_NOTES:-Release ${TAG}}"
           DATE="$(date -u +%Y-%m-%d)"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          VER_EXT="${TAG}-${SHORT_SHA}"
+          REL_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
           if [ "${INPUT_PRE:-false}" = "true" ] || [[ "${TAG}" =~ -(alpha|beta|rc|test) ]]; then
             PRE="true"
           else
@@ -84,9 +87,10 @@ jobs:
 
           ASSETS_JSON="[]"
           for M in $MACHINES; do
-            echo "=== Building ${M} ==="
+            echo "=== Building ${M} (${VER_EXT}) ==="
             OUT="output/rel_${M}.bin"
-            make CI=1 MACHINE="${M}" OUTPUT="${OUT}"
+            make CI=1 MACHINE="${M}" VERSION_EXTENSION="${VER_EXT}" OUTPUT="${OUT}" version.h html_data.h tools
+            make -j"$(nproc)" CI=1 MACHINE="${M}" VERSION_EXTENSION="${VER_EXT}" OUTPUT="${OUT}"
             DEST="release_assets/rtlplayground-${TAG}-${M}.bin"
             cp "${OUT}" "${DEST}"
             cp "${OUT}" "site/fw/${TAG}/${M}.bin"
@@ -121,10 +125,11 @@ jobs:
             --arg tag "$TAG" \
             --arg date "$DATE" \
             --arg notes "$NOTES" \
+            --arg url "$REL_URL" \
             --argjson pre "$PRE" \
             --argjson assets "$ASSETS_JSON" \
             --argjson old "$OLD_RELS" \
-            '{releases: ([{tag:$tag, date:$date, notes:$notes, prerelease:$pre, assets:$assets}] + $old)}' \
+            '{releases: ([{tag:$tag, date:$date, notes:$notes, url:$url, prerelease:$pre, assets:$assets}] + $old)}' \
             > site/releases.json
 
           # Copy optional static device pages if present in repo
@@ -139,6 +144,7 @@ jobs:
           tag_name: ${{ steps.build.outputs.tag }}
           name: ${{ steps.build.outputs.tag }}
           prerelease: ${{ steps.build.outputs.prerelease == 'true' }}
+          generate_release_notes: true
           body: |
             ${{ steps.build.outputs.notes }}
 
