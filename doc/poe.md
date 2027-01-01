@@ -151,6 +151,10 @@ This lets you keep the vendor PSE blob in upper flash once and install **blob-fr
 
 To erase the upper-flash slot, run `poe stash clear`.
 
+#### Web UI OTA stash guard & PSE upload (`POST /poe_pse`)
+
+On RTL8238B/C boards, `/poe.json` reports `"stashed": true|false` (verified directly from `0x1F0000` on boot and after `poe stash` / `poe stash clear`). Before uploading a 512 KiB firmware image in the **Firmware** tab, the Web UI checks whether the new image contains an embedded PSE container at `0x060000`; if not and `"stashed"` is `false`, upload is blocked until you either click **Stash PSE now** (`poe stash`) or **Upload PSE / stock .bin** (which accepts an extracted `pse_image.bin` or a raw OEM dump, validates the 32-bit checksum, and uploads the container to `0x1F0000` via `POST /poe_pse` — also callable with `curl -b cookies.txt -F "uploadedfile=@pse_image.bin;type=application/octet-stream" http://<switch-ip>/poe_pse`). Non-PoE and HS104 switches skip this check.
+
 ### Changing the PSE image later
 
 Run step 3.2 again, then `make MACHINE=<NAME>`: the build re-embeds the image when `stock_fw/pse_image.bin` is newer than the firmware file. After flashing, the running PSE keeps its old image until the next cold boot (power off and on), or until the `poe load` command, which uploads it at once and power-cycles every powered device.
