@@ -1,6 +1,47 @@
 {
   "releases": [
     {
+      "tag": "v0.1.0-poe.4",
+      "date": "2027-01-01",
+      "notes": "Release v0.1.0-poe.4",
+      "url": "https://github.com/jukkapirinen/RTLPlayground-firmware/releases/tag/v0.1.0-poe.4",
+      "prerelease": false,
+      "assets": [
+        {
+          "machine": "S604GTP_2SX_SL",
+          "pcb": "RTL_4GT_2S__V1_04",
+          "hw_ver": "POEPlus S604GTP-2SX-SL",
+          "file": "fw/v0.1.0-poe.4/S604GTP_2SX_SL.bin",
+          "sha256": "5a7705128055941e5e74df69a4afbc63ef44fe815b92ea3a21228f3fd74893ee",
+          "size": 524288
+        },
+        {
+          "machine": "HASIVO_S1100WP_8GT_1SX_SE",
+          "pcb": "S1100W_8GT_1SX_SE_V1_05",
+          "hw_ver": "Hasivo S1100WP-8GT-1SX-SE",
+          "file": "fw/v0.1.0-poe.4/HASIVO_S1100WP_8GT_1SX_SE.bin",
+          "sha256": "9157469c85671fd8993cf62323bb6c25cb9abaa9b3c2e9e5a283e53c72aa052e",
+          "size": 524288
+        },
+        {
+          "machine": "KEEPLINK_KP_9000_9XHPML_X",
+          "pcb": "2M_PCB51_ML_V1_2",
+          "hw_ver": "keepLiNK KP-9000-9XHPML-X",
+          "file": "fw/v0.1.0-poe.4/KEEPLINK_KP_9000_9XHPML_X.bin",
+          "sha256": "5807d9552a9b49e0a7c31c2facc0042afd21e719f62ae0215745bd72a18b2263",
+          "size": 524288
+        },
+        {
+          "machine": "HORACO_ZX_AFGW_SWTG218ANS_150",
+          "pcb": "PCB_AFG_SWTG118ANS_V1_2_17459",
+          "hw_ver": "Horaco ZX-AFGW-SWTG218ANS-150",
+          "file": "fw/v0.1.0-poe.4/HORACO_ZX_AFGW_SWTG218ANS_150.bin",
+          "sha256": "d6d7037f36946a15229c6ca0de662484cba4fffe100f41f41b69c4afed0b04a8",
+          "size": 524288
+        }
+      ]
+    },
+    {
       "tag": "v0.1.0-poe.4-rc.1",
       "date": "2026-12-31",
       "notes": "Release v0.1.0-poe.4-rc.1",
