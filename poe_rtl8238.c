@@ -129,6 +129,7 @@ static __xdata uint8_t  poe_try;
 static __xdata uint8_t  poe_local;
 static __xdata uint8_t  poe_set;	// bb_ports_cfg(): 0 = disable fields, 1 = enable
 static __xdata uint8_t  poe_img_ok;
+static __xdata uint8_t  poe_stashed;	// 1 if upper-flash slot 0x1f0000 holds a valid PSE image
 static __xdata uint8_t  poe_nack;
 static __xdata uint8_t  poe_prep1;	// reg 0xec after first arm
 static __xdata uint8_t  poe_prep2;	// reg 0xec just before the image
@@ -564,6 +565,36 @@ static uint8_t pse_locate_image(void)
 	return 0;
 }
 
+/* Refresh cached poe_stashed flag from upper-flash slot 0x1f0000. */
+static void pse_refresh_stashed(void)
+{
+	poe_stashed = 0;
+	if (!pse_has_upper())
+		return;
+	poe_want_id = 0;
+	poe_chk_addr = PSE_IMG_UPPER_ADDR;
+	poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
+	if (pse_validate_at())
+		poe_stashed = 1;
+}
+
+uint8_t poe_pse_can_upload(void) __banked
+{
+	return (machine.poe.chip != POE_NONE && pse_has_upper()) ? 1 : 0;
+}
+
+uint8_t poe_pse_verify_upper(void) __banked
+{
+	if (!machine.flash_sio)
+		flash_init(1);
+	pse_refresh_stashed();
+	if (!poe_stashed) {
+		poe_stash(POE_STASH_CLEAR);
+		return 0;
+	}
+	return 1;
+}
+
 /* Compare poe_src_len bytes at poe_src_addr vs PSE_IMG_UPPER_ADDR. Returns 1 if identical. */
 static uint8_t pse_upper_matches_src(void)
 {
@@ -606,6 +637,7 @@ void poe_stash(uint8_t mode) __banked
 		}
 		if (!machine.flash_sio)
 			flash_init(1);
+		poe_stashed = 0;
 		print_string("PoE: cleared upper PSE slot 0x1f0000\n");
 		return;
 	}
@@ -682,6 +714,7 @@ void poe_stash(uint8_t mode) __banked
 	poe_chk_addr = PSE_IMG_UPPER_ADDR;
 	poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
 	if (pse_validate_at() && poe_ilen == poe_src_len && pse_upper_matches_src()) {
+		poe_stashed = 1;
 		print_string("PoE: 0x1f0000 already up to date (");
 		itoa_short(poe_src_len);
 		print_string(" B, ");
@@ -714,6 +747,7 @@ void poe_stash(uint8_t mode) __banked
 	poe_chk_addr = PSE_IMG_UPPER_ADDR;
 	poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
 	if (pse_validate_at() && poe_ilen == poe_src_len && pse_upper_matches_src()) {
+		poe_stashed = 1;
 		print_string("PoE: stashed ");
 		itoa_short(poe_src_len);
 		print_string(" B (");
@@ -722,6 +756,7 @@ void poe_stash(uint8_t mode) __banked
 		print_addr24(poe_src_addr);
 		print_string(" to 0x1f0000, verified OK\n");
 	} else {
+		poe_stashed = 0;
 		print_string("PoE: ERROR verifying stashed image at 0x1f0000\n");
 	}
 }
@@ -845,7 +880,10 @@ void poe_load(void) __banked
 void poe_apply(void) __banked
 {
 	poe_live = 1;
-	if (machine.poe.chip == POE_NONE || !poe_up)
+	if (machine.poe.chip == POE_NONE)
+		return;
+	pse_refresh_stashed();
+	if (!poe_up)
 		return;
 	bb_setup();
 	ports_admin_mask();
@@ -1149,6 +1187,8 @@ void send_poe(void) __banked
 	str_code_to_html(poe_up ? "true" : "false");
 	str_code_to_html(",\"budget\":");
 	poe_calc = poe_budget_w ? poe_budget_w : machine.poe.budget_w;	out_dec();
+	str_code_to_html(",\"stashed\":");
+	str_code_to_html(poe_stashed ? "true" : "false");
 	str_code_to_html(",\"ports\":[");
 	for (poe_port_num = 0; poe_port_num < machine.poe.n_ports; poe_port_num++) {
 		if (poe_up) {

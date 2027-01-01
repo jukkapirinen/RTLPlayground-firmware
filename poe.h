@@ -33,7 +33,11 @@ enum {
 	POE_STASH_8238C  = 2,
 	POE_STASH_CLEAR  = 3,
 };
+#define POE_PSE_UPPER_ADDR	0x1f0000UL
+#define POE_PSE_MAX		0x8000UL
 void poe_stash(uint8_t mode) __banked;
+uint8_t poe_pse_can_upload(void) __banked;
+uint8_t poe_pse_verify_upper(void) __banked;
 #endif
 
 /* Enable/disable PoE on a single port. port_num is 0-based. */

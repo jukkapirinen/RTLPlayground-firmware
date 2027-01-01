@@ -295,6 +295,10 @@ int main(void)
 	CHECK(strstr(out_buf, "flash slots: 0x060000=none, 0x1f0000=1044B(RTL8238B)") != NULL,
 	      "poe info accurately reports both flash slots");
 	out_reset();
+	send_poe();
+	CHECK(strstr((const char *)outbuf, "\"stashed\":true") != NULL,
+	      "/poe.json reports stashed:true after poe stash");
+	out_reset();
 	poe_stash(POE_STASH_CLEAR);
 	CHECK(strstr(out_buf, "cleared upper PSE slot 0x1f0000") != NULL, "poe stash clear confirmed");
 	CHECK(sim_flash[0x1f0000] == 0xff && sim_flash[0x1f7fff] == 0xff,
@@ -302,6 +306,42 @@ int main(void)
 	CHECK(memcmp(&sim_flash[0x1fc000], factory_mac, 6) == 0 &&
 	      sim_flash[0x1f8000] == 0xa5 && sim_flash[0x1f9000] == 0x5a,
 	      "poe stash clear preserved 0x1f8000, 0x1f9000, and factory MAC at 0x1fc000");
+	send_poe();
+	CHECK(strstr((const char *)outbuf, "\"stashed\":false") != NULL,
+	      "/poe.json reports stashed:false after poe stash clear");
+
+	/* ---- Test 9: poe_apply() refreshes stashed state on boot ---- */
+	printf("[test 9] poe_apply refreshes /poe.json stashed status on boot\n");
+	reset_sim(0x200000UL);
+	memcpy(&sim_flash[0x1f0000], img_c, len_c);
+	poe_apply();
+	send_poe();
+	CHECK(strstr((const char *)outbuf, "\"stashed\":true") != NULL,
+	      "poe_apply detects pre-existing valid 0x1f0000 image on boot");
+	reset_sim(0x200000UL);
+	poe_apply();
+	send_poe();
+	CHECK(strstr((const char *)outbuf, "\"stashed\":false") != NULL,
+	      "poe_apply reports stashed:false when 0x1f0000 is empty");
+
+	/* ---- Test 10: poe_pse_can_upload & poe_pse_verify_upper ---- */
+	printf("[test 10] poe_pse_can_upload and poe_pse_verify_upper\n");
+	reset_sim(0x100000UL);
+	CHECK(poe_pse_can_upload() == 0, "poe_pse_can_upload refuses 1 MB flash");
+	reset_sim(0x200000UL);
+	CHECK(poe_pse_can_upload() == 1, "poe_pse_can_upload allows 2 MB flash");
+	memcpy(&sim_flash[0x1f0000], img_c, len_c);
+	CHECK(poe_pse_verify_upper() == 1, "poe_pse_verify_upper accepts valid 0x1f0000 image");
+	send_poe();
+	CHECK(strstr((const char *)outbuf, "\"stashed\":true") != NULL,
+	      "/poe.json reports stashed:true after valid upload verify");
+	sim_flash[0x1f0020] ^= 0x01;
+	CHECK(poe_pse_verify_upper() == 0, "poe_pse_verify_upper rejects corrupt 0x1f0000 image");
+	CHECK(sim_flash[0x1f0000] == 0xff && memcmp(&sim_flash[0x1fc000], factory_mac, 6) == 0,
+	      "corrupt upload erased 0x1f0000 and preserved factory MAC at 0x1fc000");
+	send_poe();
+	CHECK(strstr((const char *)outbuf, "\"stashed\":false") != NULL,
+	      "/poe.json reports stashed:false after corrupt upload cleared");
 
 	printf("\nRTL8238 upper-flash PoE tests: %d checks, %d failed\n", tests_run, tests_failed);
 	return tests_failed ? 1 : 0;
