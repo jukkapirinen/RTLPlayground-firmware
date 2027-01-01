@@ -2,7 +2,7 @@
 
 > **PoE Release Fork (`poe-release`):** Integration & release branch combining upstream `RTLPlayground/firmware:main` with:
 > - **Prebuilt 512 KiB Web UI OTA targets** (no vendor PSE firmware images are distributed — follow the standard RTLPlayground initial flashing instructions first):
->   - **Realtek `RTL8238B/C` PoE** ([PR #1116](https://github.com/RTLPlayground/firmware/pull/1116)) — stash the stock PSE image once into the preserved upper-flash slot (`0x1F0000`) with `poe stash` on >= 2 MB flash:
+>   - **Realtek `RTL8238B/C` PoE** ([PR #1116](https://github.com/RTLPlayground/firmware/pull/1116)) — stash the stock PSE image once into the preserved upper-flash slot (`0x1F0000`) with `poe stash` (or the Web UI **Stash PSE now** / **Upload PSE / stock .bin** recovery prompt) on >= 2 MB flash; the Web UI blocks OTA updates without an embedded PSE image until `0x1F0000` is stashed:
 >     - **keepLiNK `KP-9000-9XHPML-X`** (`KEEPLINK_KP_9000_9XHPML_X`, PCB `2M-PCB51-ML-V1.1/V1.2`, [docs](doc/devices/2M-PCB51-ML-V1.2.md))
 >     - **Horaco `ZX-AFGW-SWTG218ANS-150`** (`HORACO_ZX_AFGW_SWTG218ANS_150`, PCB `AFG-SWTG118ANS V1.2`)
 >   - **Hasivo `HS104PTI` PoE** — standalone PSE (no vendor PSE image needed):
