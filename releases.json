@@ -12,7 +12,7 @@
           "pcb": "RTL_4GT_2S__V1_04",
           "hw_ver": "POEPlus S604GTP-2SX-SL",
           "file": "fw/v0.1.0-poe.5/S604GTP_2SX_SL.bin",
-          "sha256": "f2859c9e0567bc7ce699002469fb73a579a431305eac57639f149042eea6ca4e",
+          "sha256": "85eec358d38895544bb7f184ca724feadad712217437a8c83c8173d33a117229",
           "size": 524288
         },
         {
@@ -20,7 +20,7 @@
           "pcb": "S1100W_8GT_1SX_SE_V1_05",
           "hw_ver": "Hasivo S1100WP-8GT-1SX-SE",
           "file": "fw/v0.1.0-poe.5/HASIVO_S1100WP_8GT_1SX_SE.bin",
-          "sha256": "77ce95a9a6a1d684fc57077389145078330c3aa89a6dd0f127876044ddc1030e",
+          "sha256": "14e710dd8e9a1632c36d139cdf35359ff14c0bf35182cb683a5306946d75d7ce",
           "size": 524288
         },
         {
@@ -28,7 +28,7 @@
           "pcb": "2M_PCB51_ML_V1_2",
           "hw_ver": "keepLiNK KP-9000-9XHPML-X",
           "file": "fw/v0.1.0-poe.5/KEEPLINK_KP_9000_9XHPML_X.bin",
-          "sha256": "5b1227e8cd837f980cefa5790660db3e0a50d037b3ec05ca8fd09bd36b576cb4",
+          "sha256": "03e4c14e5488ac21c972bbabd54b4275e9cfa2ccbfdc051fb6dba31a6feb6ad4",
           "size": 524288
         },
         {
@@ -36,7 +36,7 @@
           "pcb": "PCB_AFG_SWTG118ANS_V1_2_17459",
           "hw_ver": "Horaco ZX-AFGW-SWTG218ANS-150",
           "file": "fw/v0.1.0-poe.5/HORACO_ZX_AFGW_SWTG218ANS_150.bin",
-          "sha256": "941e312fc397da376f4beba36dcfc8a12f9bea26daa83201fe39ef83fbba606a",
+          "sha256": "5ce53737fa512a62e99879ff9d6d5c596f1262c0729c6bc1a5ffad06b946aed7",
           "size": 524288
         }
       ]
