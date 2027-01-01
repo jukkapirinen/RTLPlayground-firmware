@@ -3238,6 +3238,7 @@ function renderInfo() {
         ["i_uptime", "uptime"],
         ["i_hw", "hw_ver"],
         ["i_pcb", "pcb_ver"],
+        ["d_poe", "poe_ver"],
         ["i_temp", "chip_temp"],
         ["i_flash", "flash_size"],
         ["i_syslog", "syslog_server"]

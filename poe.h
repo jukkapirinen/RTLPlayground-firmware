@@ -35,6 +35,9 @@ enum {
 };
 #define POE_PSE_UPPER_ADDR	0x1f0000UL
 #define POE_PSE_MAX		0x8000UL
+#define PSE_CHIP_ID_8238B	0x000f
+#define PSE_CHIP_ID_8238C	0x000b
+extern __xdata uint16_t poe_active_chip_id;
 void poe_stash(uint8_t mode) __banked;
 uint8_t poe_pse_can_upload(void) __banked;
 uint8_t poe_pse_verify_upper(void) __banked;

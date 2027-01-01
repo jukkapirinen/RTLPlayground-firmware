@@ -962,7 +962,8 @@ class Handler(SimpleHTTPRequestHandler):
                 "uptime":f"0x{int(time.time()) - started:08x}",
                 "hw_ver":"POEPlus S604GTP-2SX-SL",
                 "flash_size":"2 MB",
-                "pcb_ver":"RTL_4GT_2S__V1_04"
+                "pcb_ver":"RTL_4GT_2S__V1_04",
+                "poe_ver":"HS104PTI"
             }
         if state["poe_mode"] == "rtl8238":
             return {
@@ -975,7 +976,8 @@ class Handler(SimpleHTTPRequestHandler):
                 "uptime":f"0x{int(time.time()) - started:08x}",
                 "hw_ver":"keepLiNK KP-9000-9XHPML-X",
                 "flash_size":"2 MB",
-                "pcb_ver":"2M_PCB51_ML_V1_2"
+                "pcb_ver":"2M_PCB51_ML_V1_2",
+                "poe_ver":"RTL8238C"
             }
         return {
             "ip_address":"192.168.10.247",

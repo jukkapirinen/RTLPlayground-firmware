@@ -57,8 +57,6 @@ extern __code const struct machine machine;
 #define PSE_SCAN_END		0x1f0000UL
 #define PSE_IMG_MAX		0x8000		// 32 KiB slot bound (0x1f0000..0x1f7fff)
 #define PSE_CHUNK		12		// image bytes read from flash per chunk
-#define PSE_CHIP_ID_8238B	0x000f
-#define PSE_CHIP_ID_8238C	0x000b
 
 #define BB_SCL_BIT	14		// GPIO46 % 32, in the GPIO 32-63 registers
 #define BB_SDA_BIT	15		// GPIO47 % 32
@@ -106,6 +104,7 @@ static __xdata uint8_t  poe_fbuf[16];	// image bytes read from flash
 static __xdata uint8_t  poe_sbuf[64];	// scratch buffer for checksum / scan / stash copy
 static __xdata uint32_t poe_img_addr;	// flash address of active PSE image (0x60000 or 0x1f0000)
 static __xdata uint16_t poe_chip_id;	// chip ID from validated container header
+__xdata uint16_t poe_active_chip_id;	// chip ID of active/stashed PSE image for /information.json
 static __xdata uint16_t poe_ilen;
 static __xdata uint16_t poe_off;
 static __xdata uint32_t poe_chk_addr;	// scratch address for pse_validate_at / scan / stash
@@ -574,8 +573,11 @@ static void pse_refresh_stashed(void)
 	poe_want_id = 0;
 	poe_chk_addr = PSE_IMG_UPPER_ADDR;
 	poe_chk_limit = PSE_IMG_UPPER_ADDR + PSE_IMG_MAX;
-	if (pse_validate_at())
+	if (pse_validate_at()) {
 		poe_stashed = 1;
+		if (!poe_active_chip_id)
+			poe_active_chip_id = poe_chip_id;
+	}
 }
 
 uint8_t poe_pse_can_upload(void) __banked
@@ -765,12 +767,14 @@ static void poe_upload(void)
 {
 	poe_img_ok = pse_locate_image();
 	if (!poe_img_ok) {
+		poe_active_chip_id = 0;
 		print_string("PoE: PSE image NOT FOUND or invalid (checked 0x060000");
 		if (flash_size >= PSE_IMG_UPPER_MIN_FLASH)
 			print_string(", 0x1f0000");
 		print_string(") - PoE stays off\n");
 		return;
 	}
+	poe_active_chip_id = poe_chip_id;
 	print_string("PoE: PSE image ");
 	itoa_short(poe_ilen);
 	print_string(" bytes (");

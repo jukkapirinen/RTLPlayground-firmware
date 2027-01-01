@@ -19,6 +19,9 @@
 #include "page_impl.h"
 #include "syslog.h"
 #include "dhcp.h"
+#ifdef POE_CHIP_RTL8238
+#include "poe.h"
+#endif
 
 // #define DEBUG
 #include "debug.h"
@@ -253,6 +256,16 @@ void send_basic_info(void)
 	str_code_to_html(machine.machine_name);
 	str_code_to_html("\"," JSONQUOTE("pcb_ver") ":\"");
 	str_code_to_html(MACHINE_PCB_INFO);
+#ifdef POE_CHIP_HS104
+	str_code_to_html("\"," JSONQUOTE("poe_ver") ":\"");
+	str_code_to_html(machine.poe.addr1 ? "2x HS104PTI" : "HS104PTI");
+#elif defined(POE_CHIP_RTL8238)
+	str_code_to_html("\"," JSONQUOTE("poe_ver") ":\"RTL8238");
+	if (poe_active_chip_id == PSE_CHIP_ID_8238B)
+		char_to_html('B');
+	else if (poe_active_chip_id == PSE_CHIP_ID_8238C)
+		char_to_html('C');
+#endif
 	str_code_to_html("\"," JSONQUOTE("chip_temp") ":\"");
 	temp_to_html();
 	str_code_to_html("\"," JSONQUOTE("flash_size") ":\"");
